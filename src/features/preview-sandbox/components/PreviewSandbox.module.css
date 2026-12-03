@@ -74,6 +74,12 @@
   flex-wrap: wrap;
 }
 
+.devicePresetGroup {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
 .deviceControls {
   display: flex;
   align-items: center;
@@ -94,6 +100,7 @@
   align-items: center;
   gap: 0.35rem;
   transition: all var(--transition-fast);
+  -webkit-tap-highlight-color: transparent;
 }
 
 .deviceBtn:hover {
@@ -138,5 +145,96 @@
   margin: auto;
 }
 
+.titleTextShort {
+  display: none;
+}
 
+.titleTextFull {
+  display: inline;
+}
 
+.deviceBtnText {
+  display: inline;
+}
+
+@media (max-width: 1080px) {
+  .toggleSidebarBtn {
+    display: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .toolbar {
+    padding: 0.45rem 0.65rem;
+    gap: 0.5rem;
+    flex-wrap: nowrap;
+  }
+
+  .titleTextFull {
+    display: none;
+  }
+
+  .titleTextShort {
+    display: inline;
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+
+  .devicePresetGroup {
+    display: none;
+  }
+
+  .deviceControls {
+    background: transparent;
+    border: none;
+    padding: 0;
+  }
+
+  .refreshBtn {
+    background: var(--bg-base);
+    border: 1px solid var(--border-subtle);
+    padding: 0.35rem 0.5rem;
+    min-height: 36px;
+    min-width: 36px;
+    justify-content: center;
+  }
+
+  .rightControls {
+    gap: 0.4rem;
+    flex-wrap: nowrap;
+  }
+
+  .frameViewportWrapper {
+    padding: 0.5rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .toolbar {
+    padding: 0.35rem 0.5rem;
+    gap: 0.35rem;
+  }
+
+  .rightControls {
+    gap: 0.35rem;
+  }
+
+  .frameViewportWrapper {
+    padding: 0.25rem;
+  }
+}
+
+@media (max-width: 380px) {
+  .toolbar {
+    padding: 0.3rem 0.3rem;
+    gap: 0.25rem;
+  }
+
+  .rightControls {
+    gap: 0.25rem;
+  }
+
+  .titleTextShort {
+    font-size: 0.75rem;
+  }
+}

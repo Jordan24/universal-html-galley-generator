@@ -39,6 +39,14 @@ export interface ParsedPaper {
   rawText: string;
 }
 
+export interface AuthorMetadata {
+  id: string;
+  name: string;
+  affiliation?: string;
+  orcid?: string;
+  orcidSource?: 'scraped' | 'auto' | 'manual';
+}
+
 export interface ScrapedTemplate {
   targetUrl: string;
   pageTitle: string;
@@ -49,6 +57,7 @@ export interface ScrapedTemplate {
   fullPageWrapperHtml?: string;
   isFallbackHeader?: boolean;
   isFallbackFooter?: boolean;
+  authors?: AuthorMetadata[];
 }
 
 export interface CORSProxyOption {

@@ -1,6 +1,5 @@
 import { FootnoteItem } from '../../../shared/types/galleyTypes';
-import { escapeHtml } from '../../../shared/utils/linkifier';
-import { stripTags } from '../../pdf-ingestion/services/pdfParser';
+import { escapeHtml, stripTags } from '../../../shared/utils/stringUtils';
 
 export function renderBidirectionalFootnoteListHtml(footnotes: FootnoteItem[]): string {
   if (footnotes.length === 0) return '';
@@ -27,6 +26,6 @@ export function renderBidirectionalFootnoteListHtml(footnotes: FootnoteItem[]): 
 export function renderSuperscriptRefHtml(fn: FootnoteItem): string {
   const plainText = stripTags(fn.text || '').trim();
   const popoverText = escapeHtml(plainText || `Footnote ${fn.label}`);
-  return `<sup id="${fn.refAnchorId}" class="footnote-ref" role="doc-noteref" data-popover="${popoverText}" title="${popoverText}"><a href="#${fn.footnoteAnchorId}" aria-describedby="footnote-label">${fn.label}</a></sup>`;
+  return `<sup id="${fn.refAnchorId}" class="footnote-ref" role="doc-noteref" data-popover="${popoverText}"><a href="#${fn.footnoteAnchorId}" aria-describedby="footnote-label">${fn.label}</a></sup>`;
 }
 

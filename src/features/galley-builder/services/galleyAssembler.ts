@@ -1,30 +1,29 @@
-import { ParsedPaper, ScrapedTemplate, GalleyDisplayOptions } from '../../../shared/types/galleyTypes';
+import { ParsedPaper, ParsedFigure, ScrapedTemplate, GalleyDisplayOptions, AuthorMetadata } from '../../../shared/types/galleyTypes';
 import { renderBidirectionalFootnoteListHtml } from './footnoteAnchors';
 import { GALLEY_BODY_PLACEHOLDER } from '../../journal-scraper/services/domSanitizer';
-import { stripTags } from '../../pdf-ingestion/services/pdfParser';
+import { stripTags, escapeHtml } from '../../../shared/utils/stringUtils';
+import { toRomanNumeral, generateDefaultHeader, generateDefaultFooter, hexToRgba } from './defaultSkinTemplates';
+import { injectOrcidLinksIntoHtml, renderBodyAuthorsHtml } from './orcidInjector';
 
 export function assembleGalleyHtml(
   paper: ParsedPaper,
   template: ScrapedTemplate | null,
-  options?: GalleyDisplayOptions
+  options?: GalleyDisplayOptions,
+  authorMetadata?: AuthorMetadata[]
 ): string {
+  const effectiveAuthors = authorMetadata && authorMetadata.length > 0 ? authorMetadata : template?.authors;
   const paperTitle = paper.title || 'Academic Galley Article';
   const showTitle = options?.showTitleInBody ?? true;
   const showAuthors = options?.showAuthorsInBody ?? true;
   const showAbstract = options?.showAbstractInBody ?? true;
-
   const textAlignStyle = options?.textAlign === 'left' ? 'text-align: left;' : 'text-align: justify;';
-  
   const lineSpacing = options?.lineHeight === 'compact' ? '1.5' : options?.lineHeight === 'loose' ? '2.0' : '1.75';
-  
   const fontCss = options?.fontFamily === 'sans-serif'
     ? "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
     : options?.fontFamily === 'inherit'
     ? 'inherit'
     : "'Merriweather', 'Lora', Georgia, serif";
-
   const containerMaxWidth = options?.containerWidth === 'narrow' ? '700px' : options?.containerWidth === 'wide' ? '1000px' : '860px';
-
   const headingTransformCss = options?.headingTransform === 'uppercase' ? 'text-transform: uppercase; letter-spacing: 0.05em;' : '';
 
   const titleHtml = showTitle && paper.title
@@ -33,7 +32,7 @@ export function assembleGalleyHtml(
 
   const authorsHtml = showAuthors && paper.authors && paper.authors.length > 0
     ? `<div class="galley-article-authors" style="font-size: 1.05rem; opacity: 0.85; margin-bottom: 1.75rem; font-weight: 500;">
-        ${paper.authors.map(escapeHtml).join(', ')}
+        ${renderBodyAuthorsHtml(paper.authors, effectiveAuthors)}
       </div>`
     : '';
 
@@ -67,12 +66,12 @@ export function assembleGalleyHtml(
   // Track placed figures
   const placedFigureIds = new Set<string>();
 
-  const renderFigureHtml = (fig: any) => {
+  const renderFigureHtml = (fig: ParsedFigure) => {
     const urls: string[] = fig.dataUrls && fig.dataUrls.length > 0 ? fig.dataUrls : [fig.dataUrl];
     const isMultiImage = urls.length > 1;
 
     const imagesHtml = urls.map((url, idx) => `
-      <img src="${url}" alt="${escapeHtml((fig.altText || fig.caption) + (isMultiImage ? ` (Part ${idx + 1})` : ''))}" class="galley-figure-img" style="${
+      <img src="${url}" alt="${escapeHtml(stripTags(fig.altText || fig.caption) + (isMultiImage ? ` (Part ${idx + 1})` : ''))}" class="galley-figure-img" style="${
         isMultiImage
           ? 'max-width: 48%; min-width: 240px; height: auto; border-radius: 0; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08); flex: 1;'
           : 'max-width: 100%; height: auto; border-radius: 0; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);'
@@ -152,16 +151,22 @@ export function assembleGalleyHtml(
   articleBodyHtml += renderBidirectionalFootnoteListHtml(paper.footnotes);
   articleBodyHtml += `</article>`;
 
-  // Enrich any footnote superscript links with data-popover and title attributes if missing
+  // Enrich any footnote superscript links with data-popover attribute if missing or outdated
   if (paper.footnotes && paper.footnotes.length > 0) {
     paper.footnotes.forEach((fn) => {
       const plainText = stripTags(fn.text || '').trim();
       const popoverText = escapeHtml(plainText || `Footnote ${fn.label}`);
-      const targetRegex = new RegExp(`<sup\\s+id="${fn.refAnchorId}"(?![^>]*data-popover)`, 'g');
-      articleBodyHtml = articleBodyHtml.replace(
-        targetRegex,
-        `<sup id="${fn.refAnchorId}" data-popover="${popoverText}" title="${popoverText}"`
-      );
+      const targetRegex = new RegExp(`(<sup\\b[^>]*\\bid=["']${fn.refAnchorId}["'][^>]*>)`, 'g');
+      articleBodyHtml = articleBodyHtml.replace(targetRegex, (fullSupTag) => {
+        // Strip any title attribute to prevent native browser tooltip double-popup
+        let updated = fullSupTag.replace(/\s*title=["'][^"']*["']/g, '');
+        if (/data-popover=["'][^"']*["']/.test(updated)) {
+          updated = updated.replace(/data-popover=["'][^"']*["']/, `data-popover="${popoverText}"`);
+        } else {
+          updated = updated.replace('<sup', `<sup data-popover="${popoverText}"`);
+        }
+        return updated;
+      });
     });
   }
 
@@ -212,18 +217,39 @@ export function assembleGalleyHtml(
       .galley-footnote-item { margin-bottom: 0.75rem; font-size: 0.925rem; color: #334155; }
       .galley-footnote-item:target { background: #eff6ff; padding: 0.25rem 0.5rem; border-radius: 4px; outline: 2px solid #3b82f6; }
       .footnote-backref { color: #2563eb; text-decoration: none; margin-right: 0.35rem; font-weight: 700; }
+      :where(.orcidImage) { display: inline-flex; align-items: center; margin-left: 0.3em; vertical-align: middle; text-decoration: none; }
+      :where(.orcid_icon) { width: 1.15em; height: 1.15em; vertical-align: middle; display: inline-block; }
+      @media (max-width: 640px) {
+        .galley-container { padding: 1.5rem 1rem !important; }
+        .galley-default-header { padding: 1rem 1rem !important; }
+        .galley-default-footer { padding: 1.5rem 1rem !important; }
+        .galley-article-title, .galley-heading, .galley-paragraph, .galley-article-authors, .galley-footnote-item { overflow-wrap: break-word; word-break: break-word; }
+        .galley-article-title { font-size: 1.5rem !important; }
+        .galley-article-authors { font-size: 0.95rem !important; margin-bottom: 1.25rem !important; }
+        .galley-article-abstract { padding: 1rem 1.15rem !important; margin-bottom: 1.5rem !important; }
+        .galley-blockquote { margin: 1.25rem 0.75rem !important; }
+        .galley-figure { margin: 1.5rem 0 !important; }
+        .galley-figure-img { max-width: 100% !important; min-width: 0 !important; height: auto !important; }
+        .galley-section { margin-bottom: 1.25rem !important; }
+        .galley-heading { font-size: 1.25rem !important; margin-top: 1.5rem !important; }
+        .galley-paragraph { font-size: 1rem !important; }
+        .footnotes { margin-top: 2rem !important; }
+      }
     </style>
   `;
 
   // 2. If full scraped page template is available, inject paper body into original website DOM
   if (template?.fullPageWrapperHtml && template.fullPageWrapperHtml.includes(GALLEY_BODY_PLACEHOLDER)) {
     let fullHtml = template.fullPageWrapperHtml.replace(GALLEY_BODY_PLACEHOLDER, articleBodyHtml);
+    if (!fullHtml.includes('<meta name="viewport"')) {
+      fullHtml = fullHtml.replace('<head>', '<head>\n    <meta name="viewport" content="width=device-width, initial-scale=1.0">');
+    }
     if (fullHtml.includes('</head>')) {
       fullHtml = fullHtml.replace('</head>', `${galleyStyleBlock}\n</head>`);
     } else {
       fullHtml = `${galleyStyleBlock}\n${fullHtml}`;
     }
-    return fullHtml;
+    return injectOrcidLinksIntoHtml(fullHtml, effectiveAuthors);
   }
 
   // 3. Fallback: Wrap paper body in clean header/footer template skin
@@ -247,7 +273,7 @@ export function assembleGalleyHtml(
     ${cssLinkTags}
     ${inlineStyleTags}
     <style>
-      body { margin: 0; padding: 0; font-family: ${fontCss}; line-height: ${lineSpacing}; color: #1e293b; background: #ffffff; }
+      body { margin: 0; padding: 0; font-family: ${fontCss}; line-height: ${lineSpacing}; color: #1e293b; background: #ffffff; overflow-x: hidden; }
       .galley-container { max-width: ${containerMaxWidth}; margin: 0 auto; padding: 3rem 1.5rem; }
       .galley-article-body a { color: #2563eb; text-decoration: underline; text-underline-offset: 2px; word-break: break-word; transition: color 0.15s ease; }
       .galley-article-body a:hover { color: #1d4ed8; text-decoration-color: #1d4ed8; }
@@ -267,69 +293,5 @@ ${headerMarkup}
 ${footerMarkup}
 </body>
 </html>`;
-}
-
-
-function toRomanNumeral(num: number): string {
-  const map: [number, string][] = [
-    [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']
-  ];
-  let result = '';
-  for (const [val, roman] of map) {
-    while (num >= val) {
-      result += roman;
-      num -= val;
-    }
-  }
-  return result;
-}
-
-function generateDefaultHeader(targetUrl?: string): string {
-  const domain = targetUrl ? new URL(targetUrl).hostname : 'Academic Journal';
-  const jaLogoSvg = `<svg viewBox="0 0 143.02 164.9" style="width: 16px; height: 16px; fill: #ffffff; vertical-align: middle;" aria-hidden="true"><path d="M87.38,68.45l-5.62-12.23-32.83,16.11,22.58-43.23,23.76,45.22,21.64,37.82,2.16,3.78s7.5,14.07,9.33,14.07l14.62-.04-34.99-60.68c-4.1-7.58-31.81-60.3-36.54-69.26l-37.5,71.11c-2.93,5.55-7.36,9.99-12.15,13.79C15.36,89.57,7.99,92.24,0,92.22v13.54c7.13.03,14.1-1.36,20.62-4.33l44.38-21.92.08-.04c-.02,6.14.87,14.72.86,16.48l-.09,30.35c-.02,8.04-4.3,15.05-10.45,19.74-16.69,12.92-41.46.39-41.57-20.55H0c.45,35.77,44.9,53.1,69.2,26.46,6.42-7.06,10.39-15.93,10.42-25.58l-1.21-52.83"/></svg>`;
-  return `
-    <header class="galley-default-header" style="background: #0f172a; color: #ffffff; padding: 1.5rem 2rem; border-bottom: 3px solid #3b82f6; font-family: system-ui, -apple-system, sans-serif;">
-      <div style="max-width: 860px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center;">
-        <span style="font-size: 1.15rem; font-weight: 700; color: #f8fafc;">${escapeHtml(domain)}</span>
-        <span style="font-size: 0.8rem; background: #3b82f6; color: #fff; padding: 0.25rem 0.6rem; border-radius: 4px; font-weight: 600; text-transform: uppercase; display: inline-flex; align-items: center; gap: 0.4rem;">
-          ${jaLogoSvg} HTML Galley
-        </span>
-      </div>
-    </header>
-  `;
-}
-
-function generateDefaultFooter(targetUrl?: string): string {
-  const domain = targetUrl ? new URL(targetUrl).hostname : 'Academic Journal';
-  const year = new Date().getFullYear();
-  return `
-    <footer class="galley-default-footer" style="background: #0b0f19; color: #94a3b8; padding: 2.5rem 1.5rem; text-align: center; border-top: 1px solid #1e293b; font-size: 0.875rem; font-family: system-ui, -apple-system, sans-serif;">
-      <p style="margin: 0;">&copy; ${year} ${escapeHtml(domain)}. All rights reserved.</p>
-      <p style="margin-top: 0.5rem; font-size: 0.775rem; color: #64748b;">Rendered via Universal HTML Galley Generator • Open Source (Apache 2.0)</p>
-    </footer>
-  `;
-}
-
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function hexToRgba(hex: string, alpha: number): string {
-  let cleanHex = hex.replace(/^#/, '');
-  if (cleanHex.length === 3) {
-    cleanHex = cleanHex.split('').map(char => char + char).join('');
-  }
-  if (cleanHex.length !== 6) {
-    return `rgba(59, 130, 246, ${alpha})`;
-  }
-  const num = parseInt(cleanHex, 16);
-  const r = (num >> 16) & 255;
-  const g = (num >> 8) & 255;
-  const b = num & 255;
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 

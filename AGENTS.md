@@ -11,10 +11,10 @@
 **Universal HTML Galley Generator** is an open-source web application designed for academic journal publishers, editors, and scholars. It automates the creation of web-native, responsive HTML Galley files from uploaded PDF papers and embeds them dynamically into the look-and-feel of any existing journal website.
 
 ### Key Capabilities
-1. **PDF Galley Ingestion:** Client-side parsing of academic PDF files to extract structured text, headings, figures, tables, superscripts, and footnotes.
+1. **Manuscript Ingestion (PDF & DOCX):** Pure client-side parsing of academic PDF and Word `.docx` manuscripts to extract structured text, headings, figures, tables, inline styling (italics, bold, underline), superscripts, and footnotes.
 2. **Website Header & Footer Scraping:** Given a target journal article URL, client-side CORS proxies fetch the live DOM to mirror the journal's CSS stylesheets, header navigation, branding, and footer content.
 3. **Automated Web Reformatting:**
-   - Converts linear PDF content into responsive HTML body markup.
+   - Converts linear PDF/DOCX content into responsive HTML body markup.
    - Collects footnotes at the bottom of the article.
    - Generates bidirectional superscript links (jumping from body reference to footnote and back).
 4. **Isolated Preview & Dual Export:**
@@ -93,6 +93,9 @@ Code is organized by cohesive feature modules. Each feature encapsulates its own
  │   ├── features/                   # Feature-based domain modules
  │   │   ├── pdf-ingestion/          # PDF dropzone, text layer parser, figure extractor
  │   │   │   ├── components/
+ │   │   │   ├── services/
+ │   │   │   └── types/
+ │   │   ├── docx-ingestion/         # DOCX manuscript parser, styles, footnotes, media
  │   │   │   ├── services/
  │   │   │   └── types/
  │   │   ├── journal-scraper/        # CORS proxy fetcher, DOM scraper, style isolate

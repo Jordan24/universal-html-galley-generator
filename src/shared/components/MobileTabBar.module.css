@@ -1,0 +1,150 @@
+.tabNav {
+  display: none;
+}
+
+@media (max-width: 1080px) {
+  .tabNav {
+    display: flex;
+    align-items: center;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border-subtle);
+    padding: 0.35rem max(0.75rem, env(safe-area-inset-right)) 0.35rem max(0.75rem, env(safe-area-inset-left));
+    gap: 0.5rem;
+    position: sticky;
+    top: var(--header-height, 64px);
+    height: var(--tabbar-height, 48px);
+    z-index: 40;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    box-sizing: border-box;
+  }
+
+  .tabBtn {
+    flex: 1;
+    min-width: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.55rem 0.75rem;
+    min-height: 38px;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .tabBtn:hover {
+    color: var(--text-primary);
+    background: var(--bg-surface-elevated);
+  }
+
+  .tabBtn:focus-visible {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 2px;
+  }
+
+  .tabBtnActive {
+    color: #ffffff;
+    background: var(--accent-primary);
+    font-weight: 600;
+    box-shadow: 0 2px 8px rgba(59, 130, 246, 0.35);
+  }
+
+  .tabBtnActive:hover {
+    background: var(--accent-primary-hover);
+    color: #ffffff;
+  }
+
+  .previewLabelWrapper {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+  }
+
+  .tabLabelFull {
+    display: inline;
+    font-size: 0.8125rem;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .tabLabelShort {
+    display: none;
+    font-size: 0.8125rem;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .badge {
+    display: inline-block;
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    padding: 0.15rem 0.4rem;
+    border-radius: 9999px;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    flex-shrink: 0;
+  }
+
+  .badgeReady {
+    background: #10b981;
+    color: #ffffff;
+  }
+
+  .badgeEdited {
+    background: #f59e0b;
+    color: #ffffff;
+  }
+}
+
+@media (max-width: 580px) {
+  .tabNav {
+    padding: 0.25rem max(0.5rem, env(safe-area-inset-right)) 0.25rem max(0.5rem, env(safe-area-inset-left));
+    gap: 0.35rem;
+  }
+
+  .tabBtn {
+    padding: 0.45rem 0.5rem;
+    font-size: 0.775rem;
+    gap: 0.35rem;
+    min-height: 36px;
+  }
+
+  .tabLabelFull,
+  .tabLabelShort {
+    font-size: 0.775rem;
+  }
+
+  .badge {
+    font-size: 0.6rem;
+    padding: 0.1rem 0.3rem;
+  }
+}
+
+@media (max-width: 440px) {
+  .tabLabelFull {
+    display: none;
+  }
+
+  .tabLabelShort {
+    display: inline;
+  }
+
+  .tabBtn {
+    padding: 0.45rem 0.35rem;
+    gap: 0.3rem;
+  }
+
+  .previewLabelWrapper {
+    gap: 0.3rem;
+  }
+}

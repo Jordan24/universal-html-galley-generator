@@ -42,7 +42,8 @@ export const ExportControls: React.FC<ExportControlsProps> = ({
         title="Download Single-File HTML (Inlined Base64 & CSS)"
       >
         {downloadedSingle ? <Check size={14} /> : <FileCode size={14} />}
-        <span>{downloadedSingle ? 'Downloaded!' : 'Single-File HTML'}</span>
+        <span className={styles.btnLabelFull}>{downloadedSingle ? 'Downloaded!' : 'Single-File HTML'}</span>
+        <span className={styles.btnLabelShort}>{downloadedSingle ? 'Done!' : 'HTML'}</span>
       </button>
 
       <button
@@ -53,7 +54,8 @@ export const ExportControls: React.FC<ExportControlsProps> = ({
         title="Download ZIP Package (HTML + CSS + Assets)"
       >
         {downloadedZip ? <Check size={14} /> : <Archive size={14} />}
-        <span>{downloadedZip ? 'Downloaded!' : 'ZIP Package'}</span>
+        <span className={styles.btnLabelFull}>{downloadedZip ? 'Downloaded!' : 'ZIP Package'}</span>
+        <span className={styles.btnLabelShort}>{downloadedZip ? 'Done!' : 'ZIP'}</span>
       </button>
     </div>
   );

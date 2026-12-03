@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Eye, Monitor, Tablet, Smartphone, RefreshCw, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Eye, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { EditorToolbar } from './EditorToolbar';
 import { getToolbarState, ToolbarState } from '../services/editorCommands';
 import { ExportControls } from '../../export-bundle/components/ExportControls';
+import { ViewportModeControls, ViewportMode } from './ViewportModeControls';
 import styles from './PreviewSandbox.module.css';
 
 interface PreviewSandboxProps {
@@ -16,7 +17,6 @@ interface PreviewSandboxProps {
   onToggleLeftPanel?: () => void;
 }
 
-type ViewportMode = 'desktop' | 'tablet' | 'mobile';
 
 export const PreviewSandbox: React.FC<PreviewSandboxProps> = ({
   assembledHtml,
@@ -69,11 +69,13 @@ export const PreviewSandbox: React.FC<PreviewSandboxProps> = ({
     }
   }, [paperTitle]);
 
-  // Sync external assembledHtml changes (PDF load, scraper fetch, option changes)
+  // Sync external assembledHtml changes (PDF/DOCX load or replace, scraper fetch, option changes)
   useEffect(() => {
     if (assembledHtml !== currentHtmlRef.current) {
       currentHtmlRef.current = assembledHtml;
       setIframeSrcDoc(assembledHtml);
+      setRefreshKey((prev) => prev + 1);
+      scrollPosRef.current = { top: 0, left: 0 };
     }
   }, [assembledHtml]);
 
@@ -228,44 +230,18 @@ export const PreviewSandbox: React.FC<PreviewSandboxProps> = ({
               {isLeftPanelCollapsed && <span className={styles.toggleBtnLabel}>Show Controls</span>}
             </button>
           )}
-          <Eye size={18} style={{ color: 'var(--accent-primary)' }} />
-          <span>Live Isolated Preview Sandbox</span>
+          <Eye size={18} style={{ color: 'var(--accent-primary)', flexShrink: 0 }} />
+          <span className={styles.titleTextFull}>Live Isolated Preview Sandbox</span>
+          <span className={styles.titleTextShort}>Preview</span>
         </div>
 
         <div className={styles.rightControls}>
-          <div className={styles.deviceControls}>
-            <button
-              className={`${styles.deviceBtn} ${viewport === 'desktop' ? styles.deviceBtnActive : ''}`}
-              onClick={() => setViewport('desktop')}
-              aria-label="Desktop Viewport Mode"
-            >
-              <Monitor size={15} /> Desktop
-            </button>
-            <button
-              className={`${styles.deviceBtn} ${viewport === 'tablet' ? styles.deviceBtnActive : ''}`}
-              onClick={() => setViewport('tablet')}
-              aria-label="Tablet Viewport Mode"
-            >
-              <Tablet size={15} /> Tablet
-            </button>
-            <button
-              className={`${styles.deviceBtn} ${viewport === 'mobile' ? styles.deviceBtnActive : ''}`}
-              onClick={() => setViewport('mobile')}
-              aria-label="Mobile Viewport Mode"
-            >
-              <Smartphone size={15} /> Mobile
-            </button>
-            {onRefresh && (
-              <button
-                className={styles.deviceBtn}
-                onClick={handleRefresh}
-                aria-label="Refresh live preview sandbox"
-                title="Refresh preview"
-              >
-                <RefreshCw size={14} className={isSpinning ? 'animate-spin' : ''} />
-              </button>
-            )}
-          </div>
+          <ViewportModeControls
+            viewport={viewport}
+            onViewportChange={setViewport}
+            onRefresh={handleRefresh}
+            isSpinning={isSpinning}
+          />
 
           <ExportControls
             assembledHtml={assembledHtml}
@@ -290,7 +266,7 @@ export const PreviewSandbox: React.FC<PreviewSandboxProps> = ({
             ref={iframeRef}
             key={`${viewport}-${refreshKey}`}
             className={styles.iframe}
-            style={{ width: getViewportWidth() }}
+            style={{ width: getViewportWidth(), maxWidth: '100%' }}
             srcDoc={iframeSrcDoc ?? undefined}
             onLoad={handleIframeLoad}
             title="Live Galley Isolated Preview Sandbox"

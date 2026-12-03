@@ -17,7 +17,10 @@ export const Header: React.FC<HeaderProps> = ({ theme, onToggleTheme }) => {
           <img src={jaLogo} alt="" className={styles.logoImg} />
         </div>
         <div>
-          <div className={styles.title}>Universal HTML Galley Generator</div>
+          <div className={styles.title}>
+            <span className={styles.titleFull}>Universal HTML Galley Generator</span>
+            <span className={styles.titleShort}>HTML Galley</span>
+          </div>
         </div>
       </div>
 
@@ -26,7 +29,7 @@ export const Header: React.FC<HeaderProps> = ({ theme, onToggleTheme }) => {
           href="https://buymeacoffee.com/thejambers"
           target="_blank"
           rel="noopener noreferrer"
-          className={styles.controlBtn}
+          className={`${styles.controlBtn} ${styles.coffeeBtn}`}
           aria-label="Buy coffee"
           title="Buy Coffee"
         >
@@ -38,7 +41,7 @@ export const Header: React.FC<HeaderProps> = ({ theme, onToggleTheme }) => {
           href="https://github.com/Jordan24/universal-html-galley-generator"
           target="_blank"
           rel="noopener noreferrer"
-          className={styles.controlBtn}
+          className={`${styles.controlBtn} ${styles.codeBtn}`}
           aria-label="Source Code"
           title="Source Code"
         >
@@ -50,7 +53,7 @@ export const Header: React.FC<HeaderProps> = ({ theme, onToggleTheme }) => {
           href="https://www.apache.org/licenses/LICENSE-2.0"
           target="_blank"
           rel="noopener noreferrer"
-          className={styles.controlBtn}
+          className={`${styles.controlBtn} ${styles.licenseBtn}`}
           aria-label="Open Source License (Apache 2.0)"
           title="Open Source License (Apache 2.0)"
         >
@@ -59,7 +62,7 @@ export const Header: React.FC<HeaderProps> = ({ theme, onToggleTheme }) => {
         </a>
 
         <button
-          className={styles.controlBtn}
+          className={`${styles.controlBtn} ${styles.themeBtn}`}
           onClick={onToggleTheme}
           aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
           title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}

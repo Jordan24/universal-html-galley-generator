@@ -1,4 +1,5 @@
 import { ScrapedTemplate } from '../../../shared/types/galleyTypes';
+import { extractAuthorsFromDocument } from './authorExtractor';
 
 export const GALLEY_BODY_PLACEHOLDER = '<!-- GALLEY_ARTICLE_BODY_PLACEHOLDER -->';
 
@@ -23,6 +24,9 @@ export function parseAndSanitizeJournalDom(rawHtml: string, targetUrl: string): 
   doc.querySelectorAll('style').forEach((style) => {
     if (style.textContent) inlineStyles.push(style.textContent);
   });
+
+  // 2b. Extract author names, affiliations, and any existing ORCID links before mutating main container
+  const authors = extractAuthorsFromDocument(doc);
 
   // 3. Remove script elements to prevent XSS / unwanted runtime redirects
   doc.querySelectorAll('script').forEach((script) => script.remove());
@@ -158,6 +162,7 @@ export function parseAndSanitizeJournalDom(rawHtml: string, targetUrl: string): 
     fullPageWrapperHtml,
     isFallbackHeader,
     isFallbackFooter,
+    authors,
   };
 }
 

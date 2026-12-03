@@ -148,3 +148,50 @@
     transform: translateY(0);
   }
 }
+
+@media (max-width: 480px) {
+  .modal {
+    width: 92%;
+    padding: 1.25rem;
+    gap: 1.15rem;
+  }
+
+  .content {
+    gap: 0.75rem;
+  }
+
+  .iconWrapper {
+    padding: 0.5rem;
+  }
+
+  .title {
+    font-size: 1rem;
+  }
+
+  .message {
+    font-size: 0.8125rem;
+  }
+
+  .actions {
+    flex-direction: column-reverse;
+    gap: 0.5rem;
+    padding-top: 1rem;
+  }
+
+  .cancelButton,
+  .confirmButton {
+    width: 100%;
+    min-height: 42px;
+    text-align: center;
+    justify-content: center;
+  }
+
+  .closeBtn {
+    top: 0.75rem;
+    right: 0.75rem;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+  }
+}
+

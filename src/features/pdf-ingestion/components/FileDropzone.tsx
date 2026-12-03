@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import { Upload, FileCheck, FileText, RefreshCw } from 'lucide-react';
 import { ParsedPaper } from '../../../shared/types/galleyTypes';
 import { parsePdfGalleyFile } from '../services/pdfParser';
+import { parseDocxGalleyFile } from '../../docx-ingestion/services/docxParser';
 import styles from './FileDropzone.module.css';
 
 interface FileDropzoneProps {
@@ -18,21 +19,35 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
   setIsLoading,
 }) => {
   const [isDragOver, setIsDragOver] = useState(false);
+  const [loadingText, setLoadingText] = useState('Parsing Document Structure...');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleFile = async (file: File) => {
-    if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
-      alert('Please select a valid PDF paper Galley file.');
+    const isPdf = file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';
+    const isDocx =
+      file.name.toLowerCase().endsWith('.docx') ||
+      file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+    if (!isPdf && !isDocx) {
+      alert('Please select a valid PDF (.pdf) or Word (.docx) paper Galley file.');
       return;
     }
 
     setIsLoading(true);
+    setLoadingText(isDocx ? 'Parsing DOCX Document & Footnotes...' : 'Parsing PDF Galley Structure...');
+
     try {
-      const parsed = await parsePdfGalleyFile(file);
+      let parsed: ParsedPaper;
+      if (isDocx) {
+        parsed = await parseDocxGalleyFile(file);
+      } else {
+        parsed = await parsePdfGalleyFile(file);
+      }
       onPaperParsed(parsed);
     } catch (err) {
-      console.error('Failed to parse PDF file:', err);
-      alert('Could not parse the PDF file. Please ensure it is a valid document.');
+      console.error('Failed to parse manuscript file:', err);
+      const fileTypeLabel = isDocx ? 'DOCX' : 'PDF';
+      alert(`Could not parse the ${fileTypeLabel} file. Please ensure it is a valid, uncorrupted document.`);
     } finally {
       setIsLoading(false);
     }
@@ -56,14 +71,25 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
     }
   };
 
+  const openFilePicker = () => {
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+      fileInputRef.current.click();
+    }
+  };
+
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       handleFile(e.target.files[0]);
     }
+    e.target.value = '';
   };
 
   if (parsedPaper) {
     const formattedSize = (parsedPaper.fileSizeBytes / (1024 * 1024)).toFixed(2) + ' MB';
+    const isDocxFile = parsedPaper.fileName.toLowerCase().endsWith('.docx');
+    const formatBadge = isDocxFile ? 'DOCX' : 'PDF';
+
     return (
       <div
         className={`${styles.dropzoneContainer} ${styles.fileUploadedContainer} ${isDragOver ? styles.dropzoneActive : ''}`}
@@ -74,7 +100,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
         <input
           ref={fileInputRef}
           type="file"
-          accept=".pdf,application/pdf"
+          accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           className={styles.fileInput}
           onChange={handleInputChange}
         />
@@ -84,6 +110,21 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
           </div>
           <div className={styles.fileInfoGroup}>
             <div className={styles.fileName} title={parsedPaper.fileName}>
+              <span
+                style={{
+                  display: 'inline-block',
+                  fontSize: '0.7rem',
+                  fontWeight: 700,
+                  backgroundColor: isDocxFile ? '#2563eb' : '#dc2626',
+                  color: '#ffffff',
+                  padding: '1px 5px',
+                  borderRadius: '3px',
+                  marginRight: '6px',
+                  verticalAlign: 'middle',
+                }}
+              >
+                {formatBadge}
+              </span>
               {parsedPaper.fileName}
             </div>
             <div className={styles.fileMeta}>
@@ -98,11 +139,11 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
             <button
               type="button"
               className={styles.replaceButton}
-              onClick={() => fileInputRef.current?.click()}
-              title="Select a different PDF file"
+              onClick={openFilePicker}
+              title="Select a different PDF or DOCX file"
             >
               <RefreshCw size={13} />
-              <span>Replace PDF</span>
+              <span>Replace Document</span>
             </button>
           </div>
         </div>
@@ -116,20 +157,20 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      onClick={() => fileInputRef.current?.click()}
+      onClick={openFilePicker}
       role="button"
       tabIndex={0}
-      aria-label="Upload academic PDF Galley file"
+      aria-label="Upload academic PDF or DOCX Galley file"
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
-          fileInputRef.current?.click();
+          openFilePicker();
         }
       }}
     >
       <input
         ref={fileInputRef}
         type="file"
-        accept=".pdf,application/pdf"
+        accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         className={styles.fileInput}
         onChange={handleInputChange}
       />
@@ -138,13 +179,12 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
           {isLoading ? <FileText size={24} className="animate-spin" /> : <Upload size={24} />}
         </div>
         <div className={styles.title}>
-          {isLoading ? 'Parsing PDF Galley Structure...' : 'Upload or Drag & Drop PDF Galley'}
+          {isLoading ? loadingText : 'Upload or Drag & Drop PDF / DOCX Galley'}
         </div>
         <div className={styles.subtitle}>
-          Extracts structured text, headings, superscripts, and footnotes client-side
+          Extracts structured text, headings, formatting, superscripts, and footnotes client-side
         </div>
       </div>
     </div>
   );
 };
-

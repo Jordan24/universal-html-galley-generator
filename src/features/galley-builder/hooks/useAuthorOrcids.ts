@@ -1,0 +1,181 @@
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { AuthorMetadata, ParsedPaper, ScrapedTemplate } from '../../../shared/types/galleyTypes';
+import { lookupAuthorOrcid } from '../../journal-scraper/services/orcidLookup';
+import { normalizeAuthorName, normalizeOrcidUrl } from '../../../shared/utils/orcidUtils';
+import { stripTags } from '../../../shared/utils/stringUtils';
+
+export type OrcidLookupState = 'idle' | 'loading' | 'found' | 'not-found';
+
+export interface UseAuthorOrcidsResult {
+  authors: AuthorMetadata[];
+  lookupStatus: Record<string, OrcidLookupState>;
+  updateAuthorOrcid: (authorId: string, orcidInput: string) => void;
+  retryAuthorLookup: (authorId: string) => Promise<void>;
+}
+
+/**
+ * Derives structured author metadata from the scraped journal template (preferred)
+ * or uploaded manuscript, automatically looks up missing ORCID iDs via OpenAlex/ORCID,
+ * and allows manual overrides or retries per author.
+ */
+export function useAuthorOrcids(
+  parsedPaper: ParsedPaper | null,
+  scrapedTemplate: ScrapedTemplate | null
+): UseAuthorOrcidsResult {
+  const [authors, setAuthors] = useState<AuthorMetadata[]>([]);
+  const [lookupStatus, setLookupStatus] = useState<Record<string, OrcidLookupState>>({});
+  const manualOverridesRef = useRef<Map<string, string | undefined>>(new Map());
+
+  useEffect(() => {
+    const baseAuthors = deriveBaseAuthors(parsedPaper, scrapedTemplate);
+
+    if (baseAuthors.length === 0) {
+      setAuthors([]);
+      setLookupStatus({});
+      return;
+    }
+
+    // Apply any user manual overrides matching by normalized name
+    const mergedAuthors = baseAuthors.map((author) => {
+      const nameKey = normalizeAuthorName(author.name);
+      if (manualOverridesRef.current.has(nameKey)) {
+        const manualVal = manualOverridesRef.current.get(nameKey);
+        return {
+          ...author,
+          orcid: manualVal,
+          orcidSource: 'manual' as const,
+        };
+      }
+      return author;
+    });
+
+    setAuthors(mergedAuthors);
+
+    const initialStatus: Record<string, OrcidLookupState> = {};
+    mergedAuthors.forEach((a) => {
+      if (a.orcid) {
+        initialStatus[a.id] = 'found';
+      } else if (a.orcidSource === 'manual') {
+        initialStatus[a.id] = 'idle';
+      } else {
+        initialStatus[a.id] = 'loading';
+      }
+    });
+    setLookupStatus(initialStatus);
+
+    const authorsToLookup = mergedAuthors.filter((a) => !a.orcid && a.orcidSource !== 'manual');
+    if (authorsToLookup.length === 0) return;
+
+    const controller = new AbortController();
+    let isCancelled = false;
+
+    authorsToLookup.forEach((author) => {
+      lookupAuthorOrcid(author.name, author.affiliation, controller.signal)
+        .then((foundOrcid) => {
+          if (isCancelled) return;
+          const nameKey = normalizeAuthorName(author.name);
+          // Do not overwrite if user manually edited while lookup was in flight
+          if (manualOverridesRef.current.has(nameKey)) return;
+
+          if (foundOrcid) {
+            setAuthors((prev) =>
+              prev.map((item) =>
+                item.id === author.id
+                  ? { ...item, orcid: foundOrcid, orcidSource: 'auto' }
+                  : item
+              )
+            );
+            setLookupStatus((prev) => ({ ...prev, [author.id]: 'found' }));
+          } else {
+            setLookupStatus((prev) => ({ ...prev, [author.id]: 'not-found' }));
+          }
+        })
+        .catch(() => {
+          if (!isCancelled) {
+            setLookupStatus((prev) => ({ ...prev, [author.id]: 'not-found' }));
+          }
+        });
+    });
+
+    return () => {
+      isCancelled = true;
+      controller.abort();
+    };
+  }, [parsedPaper, scrapedTemplate]);
+
+  const updateAuthorOrcid = useCallback((authorId: string, orcidInput: string) => {
+    const trimmed = orcidInput.trim();
+    const normalized = trimmed ? normalizeOrcidUrl(trimmed) : undefined;
+
+    if (trimmed && !normalized) {
+      return;
+    }
+
+    setAuthors((prev) =>
+      prev.map((author) => {
+        if (author.id !== authorId) return author;
+        manualOverridesRef.current.set(normalizeAuthorName(author.name), normalized || undefined);
+        return {
+          ...author,
+          orcid: normalized || undefined,
+          orcidSource: 'manual',
+        };
+      })
+    );
+
+    setLookupStatus((prev) => ({
+      ...prev,
+      [authorId]: normalized ? 'found' : 'idle',
+    }));
+  }, []);
+
+  const retryAuthorLookup = useCallback(async (authorId: string) => {
+    const target = authors.find((a) => a.id === authorId);
+    if (!target) return;
+
+    manualOverridesRef.current.delete(normalizeAuthorName(target.name));
+    setLookupStatus((prev) => ({ ...prev, [authorId]: 'loading' }));
+
+    const foundOrcid = await lookupAuthorOrcid(target.name, target.affiliation);
+    if (foundOrcid) {
+      setAuthors((prev) =>
+        prev.map((item) =>
+          item.id === authorId
+            ? { ...item, orcid: foundOrcid, orcidSource: 'auto' }
+            : item
+        )
+      );
+      setLookupStatus((prev) => ({ ...prev, [authorId]: 'found' }));
+    } else {
+      setLookupStatus((prev) => ({ ...prev, [authorId]: 'not-found' }));
+    }
+  }, [authors]);
+
+  return {
+    authors,
+    lookupStatus,
+    updateAuthorOrcid,
+    retryAuthorLookup,
+  };
+}
+
+function deriveBaseAuthors(
+  parsedPaper: ParsedPaper | null,
+  scrapedTemplate: ScrapedTemplate | null
+): AuthorMetadata[] {
+  if (scrapedTemplate?.authors && scrapedTemplate.authors.length > 0) {
+    return scrapedTemplate.authors;
+  }
+
+  if (parsedPaper?.authors && parsedPaper.authors.length > 0) {
+    return parsedPaper.authors
+      .map((raw) => stripTags(raw).trim())
+      .filter((name) => Boolean(name) && name.toLowerCase() !== 'academic author(s)')
+      .map((name, idx) => ({
+        id: `author-${idx + 1}`,
+        name,
+      }));
+  }
+
+  return [];
+}

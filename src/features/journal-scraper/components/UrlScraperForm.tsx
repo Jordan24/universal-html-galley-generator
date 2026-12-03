@@ -15,6 +15,8 @@ interface UrlScraperFormProps {
 }
 
 const STORAGE_KEY_TARGET_URL = 'target_article_url';
+const STORAGE_KEY_PROXY_ID = 'target_cors_proxy_id';
+const STORAGE_KEY_CUSTOM_PROXY_URL = 'target_custom_proxy_url';
 
 export const UrlScraperForm: React.FC<UrlScraperFormProps> = ({
   scrapedTemplate,
@@ -30,8 +32,20 @@ export const UrlScraperForm: React.FC<UrlScraperFormProps> = ({
       return '';
     }
   });
-  const [proxyId, setProxyId] = useState('allorigins');
-  const [customProxyUrl, setCustomProxyUrl] = useState('');
+  const [proxyId, setProxyId] = useState<string>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEY_PROXY_ID) || 'allorigins';
+    } catch {
+      return 'allorigins';
+    }
+  });
+  const [customProxyUrl, setCustomProxyUrl] = useState<string>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEY_CUSTOM_PROXY_URL) || '';
+    } catch {
+      return '';
+    }
+  });
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showConfirmation, setShowConfirmation] = useState(false);
 
@@ -41,6 +55,24 @@ export const UrlScraperForm: React.FC<UrlScraperFormProps> = ({
       localStorage.setItem(STORAGE_KEY_TARGET_URL, value);
     } catch {
       // Ignore storage exceptions (e.g. private browsing restriction)
+    }
+  };
+
+  const handleProxyIdChange = (value: string) => {
+    setProxyId(value);
+    try {
+      localStorage.setItem(STORAGE_KEY_PROXY_ID, value);
+    } catch {
+      // Ignore storage exceptions
+    }
+  };
+
+  const handleCustomProxyUrlChange = (value: string) => {
+    setCustomProxyUrl(value);
+    try {
+      localStorage.setItem(STORAGE_KEY_CUSTOM_PROXY_URL, value);
+    } catch {
+      // Ignore storage exceptions
     }
   };
 
@@ -119,7 +151,7 @@ export const UrlScraperForm: React.FC<UrlScraperFormProps> = ({
           id="cors-proxy-select"
           className={styles.selectField}
           value={proxyId}
-          onChange={(e) => setProxyId(e.target.value)}
+          onChange={(e) => handleProxyIdChange(e.target.value)}
         >
           {PROXY_OPTIONS.map((opt) => (
             <option key={opt.id} value={opt.id}>
@@ -138,7 +170,7 @@ export const UrlScraperForm: React.FC<UrlScraperFormProps> = ({
             className={styles.inputField}
             placeholder="https://my-proxy.com/?url="
             value={customProxyUrl}
-            onChange={(e) => setCustomProxyUrl(e.target.value)}
+            onChange={(e) => handleCustomProxyUrlChange(e.target.value)}
           />
         </div>
       )}

@@ -55,6 +55,8 @@
   gap: 0.6rem;
   width: 100%;
   height: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .iconWrapper {
@@ -96,7 +98,7 @@
 .subtitle {
   font-size: 0.8rem;
   color: var(--text-secondary);
-  max-width: 320px;
+  max-width: min(320px, 100%);
   line-height: 1.35;
 }
 
@@ -111,7 +113,10 @@
   align-items: center;
   gap: 0.25rem;
   max-width: 100%;
+  width: 100%;
+  min-width: 0;
   padding: 0 0.5rem;
+  box-sizing: border-box;
 }
 
 .fileName {
@@ -121,7 +126,9 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 380px;
+  max-width: min(380px, 100%);
+  width: 100%;
+  text-align: center;
 }
 
 .fileMeta {
@@ -131,6 +138,7 @@
   gap: 0.35rem;
   font-size: 0.775rem;
   color: var(--text-secondary);
+  flex-wrap: wrap;
 }
 
 .metaDot {
@@ -165,5 +173,48 @@
   border-color: var(--accent-primary);
   background: rgba(59, 130, 246, 0.08);
 }
+
+@media (max-width: 768px) {
+  .dropzoneContainer {
+    height: auto;
+    min-height: 150px;
+    padding: 1rem 0.85rem;
+  }
+
+  .fileInfoGroup {
+    width: 100%;
+    padding: 0;
+  }
+
+  .fileName {
+    font-size: 0.85rem;
+  }
+
+  .fileMeta {
+    font-size: 0.725rem;
+    gap: 0.25rem;
+  }
+
+  .replaceButton {
+    min-height: 38px;
+    padding: 0.45rem 0.85rem;
+    font-size: 0.8rem;
+  }
+
+  .iconWrapper,
+  .successIconWrapper {
+    width: 42px;
+    height: 42px;
+  }
+
+  .title {
+    font-size: 0.875rem;
+  }
+
+  .subtitle {
+    font-size: 0.75rem;
+  }
+}
+
 
 

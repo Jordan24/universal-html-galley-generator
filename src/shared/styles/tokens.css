@@ -59,4 +59,23 @@
   --radius-lg: 14px;
   --transition-fast: 0.15s ease;
   --transition-normal: 0.25s ease;
+
+  /* Layout Dimensions */
+  --header-height: 64px;
+  --tabbar-height: 48px;
 }
+
+@media (max-width: 768px) {
+  :root {
+    --header-height: 58px;
+    --tabbar-height: 44px;
+  }
+}
+
+@media (max-width: 580px) {
+  :root {
+    --header-height: 56px;
+    --tabbar-height: 42px;
+  }
+}
+

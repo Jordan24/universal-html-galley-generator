@@ -8,6 +8,7 @@
     "build": "tsc && vite build",
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
+    "test": "node scripts/test-galley.mjs && node scripts/test-responsive-viewports.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

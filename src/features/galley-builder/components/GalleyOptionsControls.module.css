@@ -51,12 +51,14 @@
   flex-direction: column;
   gap: 0.25rem;
   flex: 1;
+  min-width: 0;
 }
 
 .labelGroup {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  min-width: 0;
 }
 
 .icon {
@@ -68,12 +70,18 @@
   font-size: 0.9rem;
   font-weight: 600;
   color: var(--text-primary);
+  min-width: 0;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 .toggleHint {
   font-size: 0.775rem;
   color: var(--text-muted, #94a3b8);
   line-height: 1.4;
+  min-width: 0;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 /* Custom CSS Toggle Switch */
@@ -143,8 +151,9 @@
 .optionHeader {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: baseline;
   gap: 0.5rem;
+  flex-wrap: wrap;
 }
 
 /* Segmented Control Buttons */
@@ -159,6 +168,7 @@
 
 .segmentedBtn {
   flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -172,6 +182,9 @@
   border-radius: var(--radius-sm);
   cursor: pointer;
   transition: all var(--transition-fast);
+  overflow-wrap: break-word;
+  word-break: break-word;
+  line-height: 1.25;
 }
 
 .segmentedBtn:hover {
@@ -334,5 +347,133 @@
   pointer-events: none;
   filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.7));
 }
+
+.resetRow {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 0.25rem;
+}
+
+.resetBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  color: var(--text-muted, #94a3b8);
+  font-size: 0.8rem;
+  font-weight: 500;
+  padding: 0.4rem 0.75rem;
+  cursor: pointer;
+  transition: all var(--transition-fast, 0.15s ease);
+}
+
+.resetBtn:hover {
+  background: var(--bg-surface-hover, rgba(255, 255, 255, 0.05));
+  border-color: var(--border-hover, #475569);
+  color: var(--text-primary, #ffffff);
+}
+
+@media (max-width: 768px) {
+  .cardContainer {
+    padding: 1.15rem 1rem;
+    gap: 1rem;
+  }
+
+  .toggleRow {
+    padding: 0.75rem 0.85rem;
+    min-height: 46px;
+  }
+
+  .optionBlock {
+    padding: 0.75rem 0.85rem;
+  }
+
+  .segmentedGroup {
+    flex-wrap: wrap;
+  }
+
+  .segmentedBtn {
+    min-height: 38px;
+    padding: 0.45rem 0.4rem;
+    font-size: 0.775rem;
+    text-align: center;
+  }
+
+  .selectInput {
+    font-size: 16px;
+    padding: 0.6rem 0.75rem;
+  }
+
+  .presetColorBtn {
+    width: 32px;
+    height: 32px;
+  }
+
+  .customColorWrapper {
+    width: 34px;
+    height: 34px;
+  }
+
+  .colorInput {
+    width: 30px;
+    height: 30px;
+  }
+
+  .resetRow {
+    justify-content: center;
+  }
+
+  .resetBtn {
+    width: 100%;
+    min-height: 42px;
+    justify-content: center;
+    font-size: 0.85rem;
+  }
+}
+
+@media (max-width: 440px) {
+  .cardContainer {
+    padding: 1rem 0.75rem;
+  }
+
+  .optionBlock {
+    padding: 0.65rem 0.65rem;
+  }
+
+  .toggleRow {
+    padding: 0.65rem 0.65rem;
+    gap: 0.5rem;
+  }
+
+  .toggleLabel {
+    font-size: 0.85rem;
+  }
+
+  .toggleHint {
+    font-size: 0.725rem;
+  }
+
+  .segmentedBtn {
+    padding: 0.4rem 0.25rem;
+    font-size: 0.75rem;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 360px) {
+  .cardContainer {
+    padding: 0.85rem 0.6rem;
+  }
+
+  .segmentedBtn {
+    padding: 0.35rem 0.2rem;
+    font-size: 0.725rem;
+  }
+}
+
+
 
 
