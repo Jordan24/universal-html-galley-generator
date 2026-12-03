@@ -11,6 +11,7 @@ import { loadSavedGalleyOptions, saveGalleyOptions } from './features/galley-bui
 import { PreviewSandbox } from './features/preview-sandbox/components/PreviewSandbox';
 import { Eye, ArrowRight } from 'lucide-react';
 import { MobileTabBar, MobileTab } from './shared/components/MobileTabBar';
+import { VersionBadge } from './shared/components/VersionBadge';
 import { SAMPLE_MOCK_PAPER } from './shared/utils/sampleMockPaper';
 import styles from './App.module.css';
 
@@ -63,6 +64,22 @@ export const App: React.FC<AppProps> = ({ initialMobileTab = 'controls' }) => {
   const handleGalleyOptionsChange = (newOptions: GalleyDisplayOptions) => {
     setGalleyOptions(newOptions);
     saveGalleyOptions(newOptions);
+  };
+
+  const hasScrapedTemplate = Boolean(scrapedTemplate && !scrapedTemplate.isScrapeFallback);
+
+  const handleTemplateScraped = (template: ScrapedTemplate | null) => {
+    setScrapedTemplate(template);
+    if (template && !template.isScrapeFallback) {
+      setGalleyOptions((prev) => {
+        if (prev.fontFamily === 'inherit') {
+          return prev;
+        }
+        const next: GalleyDisplayOptions = { ...prev, fontFamily: 'inherit' };
+        saveGalleyOptions(next);
+        return next;
+      });
+    }
   };
 
   const handleToggleLeftPanel = () => {
@@ -196,7 +213,7 @@ export const App: React.FC<AppProps> = ({ initialMobileTab = 'controls' }) => {
 
           <UrlScraperForm
             scrapedTemplate={scrapedTemplate}
-            onTemplateScraped={setScrapedTemplate}
+            onTemplateScraped={handleTemplateScraped}
             isLoading={isScraperLoading}
             setIsLoading={setIsScraperLoading}
             hasEdits={hasEdits}
@@ -212,6 +229,7 @@ export const App: React.FC<AppProps> = ({ initialMobileTab = 'controls' }) => {
           <GalleyOptionsControls
             options={galleyOptions}
             onOptionsChange={handleGalleyOptionsChange}
+            hasScrapedTemplate={hasScrapedTemplate}
           />
         </section>
 
@@ -262,6 +280,8 @@ export const App: React.FC<AppProps> = ({ initialMobileTab = 'controls' }) => {
           </button>
         </div>
       )}
+
+      <VersionBadge />
     </>
   );
 };

@@ -148,6 +148,10 @@ async function runTests() {
     // 5e: Strict < 300 line count verification
     const filesToCheck = [
       './src/features/galley-builder/services/galleyAssembler.ts',
+      './src/features/galley-builder/services/galleyStyles.ts',
+      './src/features/journal-scraper/services/domSanitizer.ts',
+      './src/features/journal-scraper/services/domAssetSanitizer.ts',
+      './src/features/export-bundle/services/exportSanitizer.ts',
       './src/features/preview-sandbox/components/PreviewSandbox.tsx',
       './src/features/preview-sandbox/components/EditorToolbar.tsx',
       './src/App.tsx',
@@ -314,7 +318,172 @@ async function runTests() {
     );
     console.log('  -> Passed: ORCID utilities, scoring, and OJS HTML injection verified.');
 
-    console.log('\nAll 7 test suites passed successfully!');
+    // Test 8: Typography defaults, button order, and scraped journal theme font default
+    console.log('✓ Test 8: Verifying typography defaults, alignment button order, and scraped font default...');
+    const { DEFAULT_GALLEY_OPTIONS, getDefaultGalleyOptions, loadSavedGalleyOptions } = await server.ssrLoadModule(
+      './src/features/galley-builder/services/galleyOptionsStorage.ts'
+    );
+    const { TypographyCard } = await server.ssrLoadModule(
+      './src/features/galley-builder/components/cards/TypographyCard.tsx'
+    );
+
+    assert.equal(DEFAULT_GALLEY_OPTIONS.textAlign, 'left', 'Default textAlign should be left');
+    assert.equal(DEFAULT_GALLEY_OPTIONS.fontFamily, 'serif', 'Default fontFamily without scraped template should be serif');
+    assert.equal(getDefaultGalleyOptions(false).fontFamily, 'serif', 'Default fontFamily before scrape should be serif');
+    assert.equal(getDefaultGalleyOptions(true).fontFamily, 'inherit', 'Default fontFamily after successful scrape should be inherit');
+    assert.equal(getDefaultGalleyOptions(true).textAlign, 'left', 'Default textAlign after scrape should remain left');
+
+    // Verify loadSavedGalleyOptions resets stale 'inherit' when no scraped template is active
+    globalThis.localStorage = {
+      getItem: () => JSON.stringify({ textAlign: 'left', fontFamily: 'inherit' }),
+      setItem: () => {},
+      removeItem: () => {},
+    };
+    assert.equal(loadSavedGalleyOptions(false).fontFamily, 'serif', 'Stale inherit font should fall back to serif before scraping');
+    assert.equal(loadSavedGalleyOptions(true).fontFamily, 'inherit', 'Saved inherit font should remain inherit when template is scraped');
+
+    // Verify assembleGalleyHtml defaults
+    assert.ok(html1.includes('text-align: left;'), 'assembleGalleyHtml without options should default to text-align: left');
+    assert.ok(html1.includes("'Merriweather', 'Lora', Georgia, serif"), 'assembleGalleyHtml without template should default to Academic Serif');
+    assert.ok(html3.includes('font-family: inherit;'), 'assembleGalleyHtml with scraped template should default to scraped journal theme font (inherit)');
+    const fallbackTemplate = { ...mockTemplate, isScrapeFallback: true };
+    const htmlFallback = assembleGalleyHtml(mockPaper, fallbackTemplate);
+    assert.ok(htmlFallback.includes("'Merriweather', 'Lora', Georgia, serif"), 'assembleGalleyHtml with fallback template should keep Academic Serif default');
+
+    // Verify TypographyCard renders Left-Aligned button before Justified button
+    const typographyHtml = renderToString(
+      React.createElement(TypographyCard, {
+        options: DEFAULT_GALLEY_OPTIONS,
+        onOptionsChange: () => {},
+      })
+    );
+    const leftIdx = typographyHtml.indexOf('Left-Aligned');
+    const justifyIdx = typographyHtml.indexOf('Justified');
+    assert.ok(leftIdx > -1 && justifyIdx > -1, 'Both alignment buttons should render');
+    assert.ok(leftIdx < justifyIdx, 'Left-Aligned button should appear to the left of Justified button');
+    console.log('  -> Passed: Typography defaults, button order, and scraped font default verified.');
+
+    // Test 9: OJS htmlArticleGalley full-width layout override & article chrome preservation
+    console.log('✓ Test 9: Verifying OJS full-width body overrides, container protection, and template sanitization...');
+    assert.ok(
+      html3.includes('html, body { max-width: 100% !important; }'),
+      'Scraped template galley must override OJS default.css body max-width cap'
+    );
+    assert.ok(
+      html3.includes('@media (min-width: 992px)') && html3.includes('html body { max-width: 100% !important; margin: 0 auto; }'),
+      'Scraped template galley must override OJS default.css desktop 768px body cap'
+    );
+    assert.ok(
+      html3.includes('@media (min-width: 768px) and (max-width: 991px)'),
+      'Scraped template galley must override OJS default.css tablet 600px body cap'
+    );
+    assert.ok(
+      html1.includes('html, body { max-width: 100% !important; }'),
+      'Fallback template galley must also override OJS default.css body max-width cap'
+    );
+    assert.ok(
+      html3.includes('#articleMain, .galley-article-body { max-width: 100%; overflow-wrap: break-word; word-wrap: break-word; }'),
+      'Galley must protect #articleMain from horizontal overflow'
+    );
+    assert.ok(
+      html3.includes('.article-details-license img'),
+      'Galley styles must protect OJS license badge image sizing'
+    );
+    assert.ok(
+      html3.includes('.footnotes { margin-top: 3.5rem; padding-top: 1.5rem; border-top: 2px solid #e2e8f0; font-family: inherit; }'),
+      'Footnotes section should inherit journal/article font family'
+    );
+
+    const domSanitizerSrc = await fs.readFile('./src/features/journal-scraper/services/domSanitizer.ts', 'utf-8');
+    const domAssetSanitizerSrc = await fs.readFile('./src/features/journal-scraper/services/domAssetSanitizer.ts', 'utf-8');
+    assert.ok(
+      domSanitizerSrc.includes('.article-details-abstract'),
+      'domSanitizer must inject body inside .article-details-abstract when present to preserve OJS PDF/license blocks'
+    );
+    assert.ok(
+      domSanitizerSrc.includes('sanitizeJournalScripts(doc, baseUrl)'),
+      'domSanitizer must preserve safe journal UI scripts via sanitizeJournalScripts'
+    );
+    assert.ok(
+      domAssetSanitizerSrc.includes("a.setAttribute('target', '_parent')"),
+      'domAssetSanitizer must set target="_parent" on scraped template links for OJS iframe compatibility'
+    );
+    assert.ok(
+      domAssetSanitizerSrc.includes('data-json-href'),
+      'domAssetSanitizer must resolve relative data-json-href attributes for OJS citationStyleLanguage'
+    );
+    console.log('  -> Passed: OJS full-width overrides and template preservation verified.');
+
+    // Test 10: Safe journal UI script allowlisting for OJS interactive widgets (More Citation Formats)
+    console.log('✓ Test 10: Verifying safe journal script sanitization for citation dropdown & OJS widgets...');
+    const { resolveAllowedScriptUrl } = await server.ssrLoadModule(
+      './src/features/journal-scraper/services/domAssetSanitizer.ts'
+    );
+    const ojsBaseUrl = new URL('https://transnationalasia.rice.edu/index.php/ta/article/view/161');
+
+    // Same-origin OJS HealthSciences & citationStyleLanguage scripts must be kept with absolute URLs
+    assert.equal(
+      resolveAllowedScriptUrl(
+        '/plugins/generic/citationStyleLanguage/js/articleCitation.js?v=3.3.0.24',
+        ojsBaseUrl
+      ),
+      'https://transnationalasia.rice.edu/plugins/generic/citationStyleLanguage/js/articleCitation.js?v=3.3.0.24',
+      'Relative same-origin articleCitation.js should be preserved and resolved to absolute URL'
+    );
+    assert.equal(
+      resolveAllowedScriptUrl(
+        'https://transnationalasia.rice.edu/plugins/themes/healthSciences/libs/bootstrap.min.js?v=3.3.0.24',
+        ojsBaseUrl
+      ),
+      'https://transnationalasia.rice.edu/plugins/themes/healthSciences/libs/bootstrap.min.js?v=3.3.0.24',
+      'Same-origin bootstrap.min.js should be preserved'
+    );
+    assert.equal(
+      resolveAllowedScriptUrl(
+        'https://ajax.googleapis.com/ajax/libs/jquery/3.6.0/jquery.min.js',
+        ojsBaseUrl
+      ),
+      'https://ajax.googleapis.com/ajax/libs/jquery/3.6.0/jquery.min.js',
+      'Trusted UI library CDN jQuery should be preserved for CDN-enabled OJS sites'
+    );
+
+    // Analytics, trackers, untrusted third-party domains, and non-HTTP schemes must be stripped
+    assert.equal(
+      resolveAllowedScriptUrl('https://www.googletagmanager.com/gtag/js?id=G-12345', ojsBaseUrl),
+      null,
+      'Google Tag Manager script must be blocked'
+    );
+    assert.equal(
+      resolveAllowedScriptUrl('/plugins/generic/usageStats/js/UsageStatsFrontendHandler.js', ojsBaseUrl),
+      null,
+      'UsageStats analytics script must be blocked'
+    );
+    assert.equal(
+      resolveAllowedScriptUrl('https://evil.example.com/payload.js', ojsBaseUrl),
+      null,
+      'Untrusted third-party script must be blocked'
+    );
+    assert.equal(
+      resolveAllowedScriptUrl('javascript:alert(1)', ojsBaseUrl),
+      null,
+      'javascript: script URL must be blocked'
+    );
+    console.log('  -> Passed: Safe journal UI script allowlisting verified.');
+
+    // Test 11: Bottom-right version badge rendering
+    console.log('✓ Test 11: Verifying subtle bottom-right version badge renders package version...');
+    const pkgJson = JSON.parse(await fs.readFile('./package.json', 'utf-8'));
+    assert.ok(
+      desktopExpandedScenario.html.includes(`v${pkgJson.version}`),
+      `App should render version badge with v${pkgJson.version}`
+    );
+    assert.ok(
+      desktopExpandedScenario.html.includes('aria-label="Application version v'),
+      'Version badge should include accessible aria-label'
+    );
+    console.log('  -> Passed: Version badge verified.');
+
+    console.log('\nAll 11 test suites passed successfully!');
   } finally {
     await server.close();
   }

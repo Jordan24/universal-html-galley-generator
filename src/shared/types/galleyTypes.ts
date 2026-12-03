@@ -57,6 +57,7 @@ export interface ScrapedTemplate {
   fullPageWrapperHtml?: string;
   isFallbackHeader?: boolean;
   isFallbackFooter?: boolean;
+  isScrapeFallback?: boolean;
   authors?: AuthorMetadata[];
 }
 
@@ -69,7 +70,7 @@ export interface CORSProxyOption {
 
 export type ThemeMode = 'dark' | 'light';
 
-export type TextAlignmentOption = 'justify' | 'left';
+export type TextAlignmentOption = 'left' | 'justify';
 export type FontFamilyOption = 'serif' | 'sans-serif' | 'inherit';
 export type LineHeightOption = 'compact' | 'comfortable' | 'loose';
 export type HeadingNumberingOption = 'none' | 'decimal' | 'roman';

@@ -90,7 +90,7 @@ export const UrlScraperForm: React.FC<UrlScraperFormProps> = ({
       setErrorMessage(`${msg} Try selecting a different CORS proxy option or providing a custom proxy endpoint.`);
       // Produce fallback template matching target URL structure
       const fallback = parseAndSanitizeJournalDom('<html><head><title>Academic Journal Page</title></head><body></body></html>', urlInput);
-      onTemplateScraped(fallback);
+      onTemplateScraped({ ...fallback, isScrapeFallback: true });
     } finally {
       setIsLoading(false);
     }

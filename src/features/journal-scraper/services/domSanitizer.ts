@@ -1,5 +1,6 @@
 import { ScrapedTemplate } from '../../../shared/types/galleyTypes';
 import { extractAuthorsFromDocument } from './authorExtractor';
+import { convertRelativeUrlsToAbsolute, sanitizeJournalScripts } from './domAssetSanitizer';
 
 export const GALLEY_BODY_PLACEHOLDER = '<!-- GALLEY_ARTICLE_BODY_PLACEHOLDER -->';
 
@@ -28,8 +29,8 @@ export function parseAndSanitizeJournalDom(rawHtml: string, targetUrl: string): 
   // 2b. Extract author names, affiliations, and any existing ORCID links before mutating main container
   const authors = extractAuthorsFromDocument(doc);
 
-  // 3. Remove script elements to prevent XSS / unwanted runtime redirects
-  doc.querySelectorAll('script').forEach((script) => script.remove());
+  // 3. Strip inline/tracking/untrusted scripts while keeping same-origin journal UI scripts
+  sanitizeJournalScripts(doc, baseUrl);
 
   // 4. Extract Header & Footer elements for fallback
   const headerSelectors = [
@@ -137,7 +138,7 @@ export function parseAndSanitizeJournalDom(rawHtml: string, targetUrl: string): 
 
   let fullPageWrapperHtml = '';
   if (mainContainer) {
-    mainContainer.innerHTML = GALLEY_BODY_PLACEHOLDER;
+    injectPlaceholderIntoMainContainer(doc, mainContainer);
     fullPageWrapperHtml = '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
   } else if (doc.body) {
     const wrapperDiv = doc.createElement('div');
@@ -164,61 +165,6 @@ export function parseAndSanitizeJournalDom(rawHtml: string, targetUrl: string): 
     isFallbackFooter,
     authors,
   };
-}
-
-function convertRelativeUrlsToAbsolute(doc: Document, baseUrl: URL): void {
-  // Fix <img src> and srcset
-  doc.querySelectorAll('img').forEach((img) => {
-    const src = img.getAttribute('src')?.trim();
-    if (src && !src.startsWith('data:') && !src.startsWith('http://') && !src.startsWith('https://')) {
-      try {
-        img.setAttribute('src', new URL(src, baseUrl.href).href);
-      } catch {}
-    }
-    const srcset = img.getAttribute('srcset')?.trim();
-    if (srcset) {
-      const fixedSrcset = srcset.split(',').map(part => {
-        const [url, size] = part.trim().split(/\s+/);
-        if (url && !url.startsWith('data:') && !url.startsWith('http://') && !url.startsWith('https://')) {
-          try {
-            return `${new URL(url, baseUrl.href).href} ${size || ''}`.trim();
-          } catch { return part; }
-        }
-        return part;
-      }).join(', ');
-      img.setAttribute('srcset', fixedSrcset);
-    }
-  });
-
-  // Fix <a href>
-  doc.querySelectorAll('a[href]').forEach((a) => {
-    const href = a.getAttribute('href')?.trim();
-    if (href && !href.startsWith('#') && !href.startsWith('http://') && !href.startsWith('https://') && !href.startsWith('mailto:') && !href.startsWith('javascript:')) {
-      try {
-        a.setAttribute('href', new URL(href, baseUrl.href).href);
-      } catch {}
-    }
-  });
-
-  // Fix <link href>
-  doc.querySelectorAll('link[href]').forEach((link) => {
-    const href = link.getAttribute('href')?.trim();
-    if (href && !href.startsWith('data:') && !href.startsWith('http://') && !href.startsWith('https://')) {
-      try {
-        link.setAttribute('href', new URL(href, baseUrl.href).href);
-      } catch {}
-    }
-  });
-
-  // Fix <source src>
-  doc.querySelectorAll('source[src]').forEach((source) => {
-    const src = source.getAttribute('src')?.trim();
-    if (src && !src.startsWith('data:') && !src.startsWith('http://') && !src.startsWith('https://')) {
-      try {
-        source.setAttribute('src', new URL(src, baseUrl.href).href);
-      } catch {}
-    }
-  });
 }
 
 export function generateFallbackHeader(targetUrl: string, pageTitle?: string): string {
@@ -248,6 +194,32 @@ export function generateFallbackFooter(targetUrl: string): string {
       <p style="margin-top: 0.5rem; font-size: 0.775rem; color: #64748b;">Rendered via Universal HTML Galley Generator • Open Source (Apache 2.0)</p>
     </footer>
   `;
+}
+
+function injectPlaceholderIntoMainContainer(doc: Document, mainContainer: Element): void {
+  const isOjsArticleMain = mainContainer.id === 'articleMain' || mainContainer.classList.contains('article-details-main');
+  if (isOjsArticleMain) {
+    const abstractBlock = mainContainer.querySelector('.article-details-abstract');
+    if (abstractBlock) {
+      abstractBlock.innerHTML = GALLEY_BODY_PLACEHOLDER;
+      return;
+    }
+
+    const preservedBlocks = Array.from(mainContainer.children).filter(
+      (child) => child.matches('.article-details-galleys-btm, .article-details-license')
+    );
+    if (preservedBlocks.length > 0) {
+      mainContainer.innerHTML = '';
+      const bodyBlock = doc.createElement('div');
+      bodyBlock.className = 'article-details-block article-details-abstract';
+      bodyBlock.innerHTML = GALLEY_BODY_PLACEHOLDER;
+      mainContainer.appendChild(bodyBlock);
+      preservedBlocks.forEach((block) => mainContainer.appendChild(block));
+      return;
+    }
+  }
+
+  mainContainer.innerHTML = GALLEY_BODY_PLACEHOLDER;
 }
 
 function escapeHtml(str: string): string {

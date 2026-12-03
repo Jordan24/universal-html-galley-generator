@@ -28,6 +28,19 @@ export function sanitizeHtmlForExport(htmlContent: string): string {
       el.removeAttribute('spellcheck');
     });
 
+    // 4. Reset transient Bootstrap dropdown / modal states clicked open during preview
+    doc.querySelectorAll('.dropdown.show').forEach((el) => el.classList.remove('show'));
+    doc.querySelectorAll('.dropdown-menu.show').forEach((menu) => {
+      menu.classList.remove('show');
+      menu.removeAttribute('x-placement');
+      menu.removeAttribute('style');
+    });
+    doc.querySelectorAll('[data-toggle="dropdown"][aria-expanded="true"]').forEach((btn) => {
+      btn.setAttribute('aria-expanded', 'false');
+    });
+    doc.body?.classList.remove('modal-open');
+    doc.querySelectorAll('.modal-backdrop').forEach((el) => el.remove());
+
     return '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
   } catch (err) {
     // Fallback string manipulation if DOMParser is unavailable

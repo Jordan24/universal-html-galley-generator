@@ -4,6 +4,7 @@ import { GALLEY_BODY_PLACEHOLDER } from '../../journal-scraper/services/domSanit
 import { stripTags, escapeHtml } from '../../../shared/utils/stringUtils';
 import { toRomanNumeral, generateDefaultHeader, generateDefaultFooter, hexToRgba } from './defaultSkinTemplates';
 import { injectOrcidLinksIntoHtml, renderBodyAuthorsHtml } from './orcidInjector';
+import { buildGalleyStyleBlock } from './galleyStyles';
 
 export function assembleGalleyHtml(
   paper: ParsedPaper,
@@ -16,11 +17,12 @@ export function assembleGalleyHtml(
   const showTitle = options?.showTitleInBody ?? true;
   const showAuthors = options?.showAuthorsInBody ?? true;
   const showAbstract = options?.showAbstractInBody ?? true;
-  const textAlignStyle = options?.textAlign === 'left' ? 'text-align: left;' : 'text-align: justify;';
+  const textAlignStyle = options?.textAlign === 'justify' ? 'text-align: justify;' : 'text-align: left;';
   const lineSpacing = options?.lineHeight === 'compact' ? '1.5' : options?.lineHeight === 'loose' ? '2.0' : '1.75';
-  const fontCss = options?.fontFamily === 'sans-serif'
+  const effectiveFontFamily = options?.fontFamily ?? (template && !template.isScrapeFallback ? 'inherit' : 'serif');
+  const fontCss = effectiveFontFamily === 'sans-serif'
     ? "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
-    : options?.fontFamily === 'inherit'
+    : effectiveFontFamily === 'inherit'
     ? 'inherit'
     : "'Merriweather', 'Lora', Georgia, serif";
   const containerMaxWidth = options?.containerWidth === 'narrow' ? '700px' : options?.containerWidth === 'wide' ? '1000px' : '860px';
@@ -170,74 +172,7 @@ export function assembleGalleyHtml(
     });
   }
 
-  const galleyStyleBlock = `
-    <style id="galley-popover-styles">
-      .footnote-ref { position: relative; display: inline-block; cursor: pointer; }
-      .footnote-ref a { color: #2563eb; text-decoration: none; font-weight: 700; padding: 0 3px; }
-      ${options?.footnoteStyle === 'popover' ? `
-      .footnote-ref[data-popover]:hover::after {
-        content: attr(data-popover);
-        position: absolute;
-        bottom: 135%;
-        left: 50%;
-        transform: translateX(-50%);
-        background: #0f172a;
-        color: #ffffff;
-        padding: 0.6rem 0.85rem;
-        border-radius: 6px;
-        font-size: 0.825rem;
-        line-height: 1.45;
-        font-weight: 400;
-        width: 260px;
-        max-width: 80vw;
-        word-wrap: break-word;
-        white-space: normal;
-        text-align: left;
-        z-index: 1000;
-        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
-        pointer-events: none;
-      }
-      .footnote-ref[data-popover]:hover::before {
-        content: '';
-        position: absolute;
-        bottom: 115%;
-        left: 50%;
-        transform: translateX(-50%);
-        border-width: 6px 6px 0 6px;
-        border-style: solid;
-        border-color: #0f172a transparent transparent transparent;
-        z-index: 1001;
-        pointer-events: none;
-      }
-      .footnotes { display: none; }
-      ` : ''}
-      .footnotes { margin-top: 3.5rem; padding-top: 1.5rem; border-top: 2px solid #e2e8f0; font-family: system-ui, -apple-system, sans-serif; }
-      .footnotes-title { font-size: 1.15rem; color: #0f172a; margin-bottom: 1rem; }
-      .footnotes-list { list-style: none; padding-left: 0; margin: 0; }
-      .galley-footnote-item { margin-bottom: 0.75rem; font-size: 0.925rem; color: #334155; }
-      .galley-footnote-item:target { background: #eff6ff; padding: 0.25rem 0.5rem; border-radius: 4px; outline: 2px solid #3b82f6; }
-      .footnote-backref { color: #2563eb; text-decoration: none; margin-right: 0.35rem; font-weight: 700; }
-      .galley-article-body i, .galley-article-body em { font-style: italic; }
-      :where(.orcidImage) { display: inline-flex; align-items: center; margin-left: 0.3em; vertical-align: middle; text-decoration: none; }
-      :where(.orcid_icon) { width: 1.15em; height: 1.15em; vertical-align: middle; display: inline-block; }
-      @media (max-width: 640px) {
-        .galley-container { padding: 1.5rem 1rem !important; }
-        .galley-default-header { padding: 1rem 1rem !important; }
-        .galley-default-footer { padding: 1.5rem 1rem !important; }
-        .galley-article-title, .galley-heading, .galley-paragraph, .galley-article-authors, .galley-footnote-item { overflow-wrap: break-word; word-break: break-word; }
-        .galley-article-title { font-size: 1.5rem !important; }
-        .galley-article-authors { font-size: 0.95rem !important; margin-bottom: 1.25rem !important; }
-        .galley-article-abstract { padding: 1rem 1.15rem !important; margin-bottom: 1.5rem !important; }
-        .galley-blockquote { margin: 1.25rem 0.75rem !important; }
-        .galley-figure { margin: 1.5rem 0 !important; }
-        .galley-figure-img { max-width: 100% !important; min-width: 0 !important; height: auto !important; }
-        .galley-section { margin-bottom: 1.25rem !important; }
-        .galley-heading { font-size: 1.25rem !important; margin-top: 1.5rem !important; }
-        .galley-paragraph { font-size: 1rem !important; }
-        .footnotes { margin-top: 2rem !important; }
-      }
-    </style>
-  `;
+  const galleyStyleBlock = buildGalleyStyleBlock(options);
 
   // 2. If full scraped page template is available, inject paper body into original website DOM
   if (template?.fullPageWrapperHtml && template.fullPageWrapperHtml.includes(GALLEY_BODY_PLACEHOLDER)) {

@@ -41,19 +41,19 @@ export const TypographyCard: React.FC<TypographyCardProps> = ({
           <div className={styles.segmentedGroup}>
             <button
               type="button"
-              className={`${styles.segmentedBtn} ${options.textAlign === 'justify' ? styles.segmentedBtnActive : ''}`}
-              onClick={() => handleAlignChange('justify')}
-              aria-label="Justify text"
-            >
-              <AlignJustify size={14} /> Justified
-            </button>
-            <button
-              type="button"
               className={`${styles.segmentedBtn} ${options.textAlign === 'left' ? styles.segmentedBtnActive : ''}`}
               onClick={() => handleAlignChange('left')}
               aria-label="Left align text"
             >
               <AlignLeft size={14} /> Left-Aligned
+            </button>
+            <button
+              type="button"
+              className={`${styles.segmentedBtn} ${options.textAlign === 'justify' ? styles.segmentedBtnActive : ''}`}
+              onClick={() => handleAlignChange('justify')}
+              aria-label="Justify text"
+            >
+              <AlignJustify size={14} /> Justified
             </button>
           </div>
         </div>

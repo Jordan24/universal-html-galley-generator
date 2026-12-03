@@ -1,7 +1,7 @@
 import React from 'react';
 import { RotateCcw } from 'lucide-react';
 import { GalleyDisplayOptions } from '../../../shared/types/galleyTypes';
-import { DEFAULT_GALLEY_OPTIONS } from '../services/galleyOptionsStorage';
+import { getDefaultGalleyOptions } from '../services/galleyOptionsStorage';
 import { HeaderVisibilityCard } from './cards/HeaderVisibilityCard';
 import { TypographyCard } from './cards/TypographyCard';
 import { HeadingStyleCard } from './cards/HeadingStyleCard';
@@ -13,14 +13,16 @@ import styles from './GalleyOptionsControls.module.css';
 interface GalleyOptionsControlsProps {
   options: GalleyDisplayOptions;
   onOptionsChange: (newOptions: GalleyDisplayOptions) => void;
+  hasScrapedTemplate?: boolean;
 }
 
 export const GalleyOptionsControls: React.FC<GalleyOptionsControlsProps> = ({
   options,
   onOptionsChange,
+  hasScrapedTemplate = false,
 }) => {
   const handleResetDefaults = () => {
-    onOptionsChange({ ...DEFAULT_GALLEY_OPTIONS });
+    onOptionsChange(getDefaultGalleyOptions(hasScrapedTemplate));
   };
 
   return (
