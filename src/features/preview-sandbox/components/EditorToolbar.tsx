@@ -30,22 +30,26 @@ import styles from './EditorToolbar.module.css';
 interface EditorToolbarProps {
   iframeDoc: Document | null;
   toolbarState: ToolbarState;
+  onPrepareAction?: () => void;
+  onExecuteAction: (action: (doc: Document, savedRange: Range | null) => void) => void;
   onResetOriginal?: () => void;
 }
 
 export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   iframeDoc,
   toolbarState,
+  onPrepareAction,
+  onExecuteAction,
   onResetOriginal,
 }) => {
-  const bindAction = (action: () => void) => ({
+  const bindAction = (action: (doc: Document, savedRange: Range | null) => void) => ({
     onMouseDown: (e: React.MouseEvent) => {
+      // Snapshot active selection and prevent toolbar buttons from stealing focus
+      onPrepareAction?.();
       e.preventDefault();
-      if (iframeDoc) action();
     },
-    onTouchStart: (e: React.TouchEvent) => {
-      e.preventDefault();
-      if (iframeDoc) action();
+    onClick: () => {
+      if (iframeDoc) onExecuteAction(action);
     },
   });
 
@@ -58,7 +62,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         <select
           className={styles.select}
           value={toolbarState.blockTag}
-          onChange={(e) => formatBlock(iframeDoc, e.target.value)}
+          onChange={(e) => onExecuteAction((doc) => formatBlock(doc, e.target.value))}
           aria-label="Text Designation (Block Type)"
           title="Block Designation"
         >
@@ -74,7 +78,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         <select
           className={styles.select}
           value={toolbarState.fontSize}
-          onChange={(e) => setFontSize(iframeDoc, e.target.value)}
+          onChange={(e) => onExecuteAction((doc) => setFontSize(doc, e.target.value))}
           aria-label="Font Size"
           title="Text Size"
         >
@@ -92,7 +96,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         <button
           type="button"
           className={`${styles.toolBtn} ${toolbarState.isBold ? styles.activeBtn : ''}`}
-          {...bindAction(() => executeCommand(iframeDoc, 'bold'))}
+          {...bindAction((doc) => executeCommand(doc, 'bold'))}
           aria-label="Bold Text"
           title="Bold (Ctrl+B)"
         >
@@ -102,7 +106,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         <button
           type="button"
           className={`${styles.toolBtn} ${toolbarState.isItalic ? styles.activeBtn : ''}`}
-          {...bindAction(() => executeCommand(iframeDoc, 'italic'))}
+          {...bindAction((doc) => executeCommand(doc, 'italic'))}
           aria-label="Italic Text"
           title="Italic (Ctrl+I)"
         >
@@ -112,7 +116,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         <button
           type="button"
           className={`${styles.toolBtn} ${toolbarState.isUnderline ? styles.activeBtn : ''}`}
-          {...bindAction(() => executeCommand(iframeDoc, 'underline'))}
+          {...bindAction((doc) => executeCommand(doc, 'underline'))}
           aria-label="Underline Text"
           title="Underline (Ctrl+U)"
         >
@@ -122,7 +126,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         <button
           type="button"
           className={`${styles.toolBtn} ${toolbarState.isSuperscript ? styles.activeBtn : ''}`}
-          {...bindAction(() => executeCommand(iframeDoc, 'superscript'))}
+          {...bindAction((doc) => executeCommand(doc, 'superscript'))}
           aria-label="Superscript"
           title="Superscript"
         >
@@ -132,7 +136,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         <button
           type="button"
           className={`${styles.toolBtn} ${toolbarState.isSubscript ? styles.activeBtn : ''}`}
-          {...bindAction(() => executeCommand(iframeDoc, 'subscript'))}
+          {...bindAction((doc) => executeCommand(doc, 'subscript'))}
           aria-label="Subscript"
           title="Subscript"
         >
@@ -147,7 +151,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         <button
           type="button"
           className={`${styles.toolBtn} ${toolbarState.isJustifyLeft ? styles.activeBtn : ''}`}
-          {...bindAction(() => executeCommand(iframeDoc, 'justifyLeft'))}
+          {...bindAction((doc) => executeCommand(doc, 'justifyLeft'))}
           aria-label="Align Left"
           title="Align Left"
         >
@@ -157,7 +161,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         <button
           type="button"
           className={`${styles.toolBtn} ${toolbarState.isJustifyCenter ? styles.activeBtn : ''}`}
-          {...bindAction(() => executeCommand(iframeDoc, 'justifyCenter'))}
+          {...bindAction((doc) => executeCommand(doc, 'justifyCenter'))}
           aria-label="Align Center"
           title="Align Center"
         >
@@ -167,7 +171,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         <button
           type="button"
           className={`${styles.toolBtn} ${toolbarState.isJustifyRight ? styles.activeBtn : ''}`}
-          {...bindAction(() => executeCommand(iframeDoc, 'justifyRight'))}
+          {...bindAction((doc) => executeCommand(doc, 'justifyRight'))}
           aria-label="Align Right"
           title="Align Right"
         >
@@ -177,7 +181,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         <button
           type="button"
           className={`${styles.toolBtn} ${toolbarState.isJustifyFull ? styles.activeBtn : ''}`}
-          {...bindAction(() => executeCommand(iframeDoc, 'justifyFull'))}
+          {...bindAction((doc) => executeCommand(doc, 'justifyFull'))}
           aria-label="Justify Full"
           title="Justify Full"
         >
@@ -192,7 +196,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         <button
           type="button"
           className={styles.toolBtn}
-          {...bindAction(() => promptAndCreateLink(iframeDoc))}
+          {...bindAction((doc, savedRange) => promptAndCreateLink(doc, savedRange))}
           aria-label="Insert Link"
           title="Insert Hyperlink"
         >
@@ -202,7 +206,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         <button
           type="button"
           className={styles.toolBtn}
-          {...bindAction(() => removeLink(iframeDoc))}
+          {...bindAction((doc) => removeLink(doc))}
           aria-label="Remove Link"
           title="Remove Link"
         >
@@ -217,7 +221,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         <button
           type="button"
           className={styles.toolBtn}
-          {...bindAction(() => executeCommand(iframeDoc, 'outdent'))}
+          {...bindAction((doc) => executeCommand(doc, 'outdent'))}
           aria-label="Decrease Indent"
           title="Outdent"
         >
@@ -227,7 +231,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         <button
           type="button"
           className={styles.toolBtn}
-          {...bindAction(() => executeCommand(iframeDoc, 'indent'))}
+          {...bindAction((doc) => executeCommand(doc, 'indent'))}
           aria-label="Increase Indent"
           title="Indent"
         >
@@ -242,7 +246,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         <button
           type="button"
           className={styles.toolBtn}
-          {...bindAction(() => executeCommand(iframeDoc, 'undo'))}
+          {...bindAction((doc) => executeCommand(doc, 'undo'))}
           aria-label="Undo Edit"
           title="Undo"
         >
@@ -252,7 +256,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         <button
           type="button"
           className={styles.toolBtn}
-          {...bindAction(() => executeCommand(iframeDoc, 'redo'))}
+          {...bindAction((doc) => executeCommand(doc, 'redo'))}
           aria-label="Redo Edit"
           title="Redo"
         >

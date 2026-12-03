@@ -4,6 +4,18 @@ import styles from './PreviewSandbox.module.css';
 
 export type ViewportMode = 'desktop' | 'tablet' | 'mobile';
 
+export function getViewportWidth(viewport: ViewportMode): string {
+  switch (viewport) {
+    case 'mobile':
+      return '390px';
+    case 'tablet':
+      return '768px';
+    case 'desktop':
+    default:
+      return '100%';
+  }
+}
+
 interface ViewportModeControlsProps {
   viewport: ViewportMode;
   onViewportChange: (mode: ViewportMode) => void;

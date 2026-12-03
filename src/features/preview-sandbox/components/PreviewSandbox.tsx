@@ -1,9 +1,18 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Eye, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { EditorToolbar } from './EditorToolbar';
-import { getToolbarState, ToolbarState } from '../services/editorCommands';
+import {
+  captureSelectionRange,
+  DEFAULT_TOOLBAR_STATE,
+  getToolbarState,
+  resolveRestorableRange,
+  restoreIframeFocusAndSelection,
+  scheduleScrollRestore,
+  setupIframeEditing,
+  ToolbarState,
+} from '../services/editorCommands';
 import { ExportControls } from '../../export-bundle/components/ExportControls';
-import { ViewportModeControls, ViewportMode } from './ViewportModeControls';
+import { ViewportModeControls, ViewportMode, getViewportWidth } from './ViewportModeControls';
 import styles from './PreviewSandbox.module.css';
 
 interface PreviewSandboxProps {
@@ -37,23 +46,13 @@ export const PreviewSandbox: React.FC<PreviewSandboxProps> = ({
   const [iframeSrcDoc, setIframeSrcDoc] = useState<string | null>(assembledHtml);
   const currentHtmlRef = useRef<string | null>(assembledHtml);
 
-  const [toolbarState, setToolbarState] = useState<ToolbarState>({
-    isBold: false,
-    isItalic: false,
-    isUnderline: false,
-    isSuperscript: false,
-    isSubscript: false,
-    isJustifyLeft: false,
-    isJustifyCenter: false,
-    isJustifyRight: false,
-    isJustifyFull: false,
-    blockTag: 'p',
-    fontSize: '3',
-  });
+  const [toolbarState, setToolbarState] = useState<ToolbarState>(DEFAULT_TOOLBAR_STATE);
 
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const scrollPosRef = useRef<{ top: number; left: number }>({ top: 0, left: 0 });
   const prevPaperTitleRef = useRef<string | undefined>(paperTitle);
+  const savedRangeRef = useRef<Range | null>(null);
+  const isRestoringSelectionRef = useRef(false);
 
   useEffect(() => {
     if (!isSpinning) return;
@@ -73,33 +72,12 @@ export const PreviewSandbox: React.FC<PreviewSandboxProps> = ({
   useEffect(() => {
     if (assembledHtml !== currentHtmlRef.current) {
       currentHtmlRef.current = assembledHtml;
+      savedRangeRef.current = null;
       setIframeSrcDoc(assembledHtml);
       setRefreshKey((prev) => prev + 1);
       scrollPosRef.current = { top: 0, left: 0 };
     }
   }, [assembledHtml]);
-
-  // Apply editing capability to iframe DOM document
-  const setupIframeEditing = useCallback((doc: Document) => {
-    const targetEl = doc.querySelector('.galley-article-body') ||
-                     doc.querySelector('.galley-container') ||
-                     doc.body;
-
-    if (!targetEl) return;
-
-    (targetEl as HTMLElement).contentEditable = 'true';
-
-    // Inject hover/focus helper style into iframe head if not present
-    if (!doc.getElementById('galley-edit-styles')) {
-      const styleEl = doc.createElement('style');
-      styleEl.id = 'galley-edit-styles';
-      styleEl.textContent = `
-        [contenteditable="true"]:focus { outline: 2px dashed rgba(59, 130, 246, 0.5); outline-offset: 4px; border-radius: 4px; }
-        .galley-section:hover, .galley-heading:hover, .galley-paragraph:hover { background: rgba(59, 130, 246, 0.02); }
-      `;
-      doc.head.appendChild(styleEl);
-    }
-  }, []);
 
   // Handle internal typing and DOM editing inside iframe
   const handleDomEvent = useCallback(() => {
@@ -119,97 +97,109 @@ export const PreviewSandbox: React.FC<PreviewSandboxProps> = ({
     setToolbarState(getToolbarState(doc));
   }, [onHtmlChange]);
 
+  const handlePrepareToolbarAction = useCallback(() => {
+    const doc = iframeRef.current?.contentDocument;
+    if (!doc || isRestoringSelectionRef.current) return;
+    const liveRange = captureSelectionRange(doc);
+    if (liveRange && (!liveRange.collapsed || !savedRangeRef.current)) {
+      savedRangeRef.current = liveRange;
+    }
+  }, []);
+
+  const handleExecuteEditorAction = useCallback(
+    (action: (doc: Document, savedRange: Range | null) => void) => {
+      const doc = iframeRef.current?.contentDocument;
+      if (!doc) return;
+
+      isRestoringSelectionRef.current = true;
+      try {
+        const rangeToRestore = resolveRestorableRange(doc, savedRangeRef.current);
+        restoreIframeFocusAndSelection(doc, rangeToRestore);
+        action(doc, rangeToRestore);
+
+        const updatedRange = captureSelectionRange(doc);
+        if (updatedRange) {
+          savedRangeRef.current = updatedRange;
+        }
+      } finally {
+        isRestoringSelectionRef.current = false;
+      }
+
+      handleDomEvent();
+    },
+    [handleDomEvent]
+  );
+
   const handleIframeLoad = useCallback(() => {
     const iframe = iframeRef.current;
     if (!iframe || !iframe.contentDocument) return;
 
     const doc = iframe.contentDocument;
     const win = iframe.contentWindow;
+    savedRangeRef.current = null;
     setIframeDoc(doc);
 
     setupIframeEditing(doc);
-
-    // Restore saved scroll position after iframe reload
-    const restoreScroll = () => {
-      const { top, left } = scrollPosRef.current;
-      if (win && (top > 0 || left > 0)) {
-        win.scrollTo({ top, left, behavior: 'instant' });
-      }
-    };
-
-    restoreScroll();
-    requestAnimationFrame(() => {
-      restoreScroll();
-      requestAnimationFrame(() => restoreScroll());
-    });
-    setTimeout(restoreScroll, 50);
-    setTimeout(restoreScroll, 150);
+    scheduleScrollRestore(win, () => scrollPosRef.current);
 
     const handleScroll = () => {
       if (win && doc) {
-        const top = win.scrollY || doc.documentElement.scrollTop || doc.body.scrollTop || 0;
-        const left = win.scrollX || doc.documentElement.scrollLeft || doc.body.scrollLeft || 0;
-        scrollPosRef.current = { top, left };
+        scrollPosRef.current = {
+          top: win.scrollY || doc.documentElement.scrollTop || doc.body.scrollTop || 0,
+          left: win.scrollX || doc.documentElement.scrollLeft || doc.body.scrollLeft || 0,
+        };
       }
     };
 
+    const saveSelectionIfFocused = () => {
+      if (isRestoringSelectionRef.current || !doc.hasFocus()) return;
+      const range = captureSelectionRange(doc);
+      if (range) savedRangeRef.current = range;
+    };
+
     const handleInput = () => {
+      saveSelectionIfFocused();
       handleDomEvent();
     };
 
     const handleSelection = () => {
-      setToolbarState(getToolbarState(doc));
+      saveSelectionIfFocused();
+      if (!isRestoringSelectionRef.current && doc.hasFocus()) {
+        setToolbarState(getToolbarState(doc));
+      }
+    };
+
+    const handleBlur = () => {
+      if (!isRestoringSelectionRef.current) handleDomEvent();
     };
 
     doc.addEventListener('input', handleInput);
     doc.addEventListener('keyup', handleInput);
+    doc.addEventListener('mouseup', handleSelection);
     doc.addEventListener('selectionchange', handleSelection);
-    doc.addEventListener('blur', handleInput, true);
-
+    doc.addEventListener('blur', handleBlur, true);
     doc.addEventListener('scroll', handleScroll, { passive: true });
-    if (win) {
-      win.addEventListener('scroll', handleScroll, { passive: true });
-    }
-  }, [handleDomEvent, setupIframeEditing]);
+    win?.addEventListener('scroll', handleScroll, { passive: true });
+  }, [handleDomEvent]);
 
   // Ensure iframe editing remains active when iframe document is ready
   useEffect(() => {
     if (iframeDoc) {
       setupIframeEditing(iframeDoc);
     }
-  }, [iframeDoc, setupIframeEditing]);
+  }, [iframeDoc]);
 
   const handleRefresh = () => {
     scrollPosRef.current = { top: 0, left: 0 };
-    setRefreshKey(prev => prev + 1);
+    setRefreshKey((prev) => prev + 1);
     setIsSpinning(true);
-    if (onRefresh) {
-      onRefresh();
-    }
-  };
-
-  const getViewportWidth = (): string => {
-    switch (viewport) {
-      case 'mobile':
-        return '390px';
-      case 'tablet':
-        return '768px';
-      case 'desktop':
-      default:
-        return '100%';
-    }
+    onRefresh?.();
   };
 
   const getPlaceholderText = (): string => {
-    if (!hasPaper && !hasTemplate) {
-      return 'Upload a PDF Galley paper and enter a Target Article URL to generate a live preview.';
-    }
-    if (hasPaper && !hasTemplate) {
-      return 'Target Article URL is required to render the live preview. Please enter a URL and click Fetch.';
-    }
-    if (!hasPaper && hasTemplate) {
-      return 'PDF Galley paper is required to render the live preview. Please upload a PDF file.';
-    }
+    if (!hasPaper && !hasTemplate) return 'Upload a PDF Galley paper and enter a Target Article URL to generate a live preview.';
+    if (hasPaper && !hasTemplate) return 'Target Article URL is required to render the live preview. Please enter a URL and click Fetch.';
+    if (!hasPaper && hasTemplate) return 'PDF Galley paper is required to render the live preview. Please upload a PDF file.';
     return 'Upload a PDF Galley paper and fetch a target journal URL to generate a live preview.';
   };
 
@@ -255,6 +245,8 @@ export const PreviewSandbox: React.FC<PreviewSandboxProps> = ({
         <EditorToolbar
           iframeDoc={iframeDoc}
           toolbarState={toolbarState}
+          onPrepareAction={handlePrepareToolbarAction}
+          onExecuteAction={handleExecuteEditorAction}
           onResetOriginal={onRefresh}
         />
       )}
@@ -266,7 +258,7 @@ export const PreviewSandbox: React.FC<PreviewSandboxProps> = ({
             ref={iframeRef}
             key={`${viewport}-${refreshKey}`}
             className={styles.iframe}
-            style={{ width: getViewportWidth(), maxWidth: '100%' }}
+            style={{ width: getViewportWidth(viewport), maxWidth: '100%' }}
             srcDoc={iframeSrcDoc ?? undefined}
             onLoad={handleIframeLoad}
             title="Live Galley Isolated Preview Sandbox"
