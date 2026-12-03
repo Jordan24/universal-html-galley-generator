@@ -4,6 +4,8 @@ import { GALLEY_BODY_PLACEHOLDER } from '../../journal-scraper/services/domSanit
 import { stripTags, escapeHtml } from '../../../shared/utils/stringUtils';
 import { toRomanNumeral, generateDefaultHeader, generateDefaultFooter, hexToRgba } from './defaultSkinTemplates';
 import { injectOrcidLinksIntoHtml, renderBodyAuthorsHtml } from './orcidInjector';
+import { enrichAuthorsWithPaperBios } from './authorBioExtractor';
+import { injectAuthorBiosIntoHtml } from './authorBioInjector';
 import { buildGalleyStyleBlock } from './galleyStyles';
 
 export function assembleGalleyHtml(
@@ -12,7 +14,8 @@ export function assembleGalleyHtml(
   options?: GalleyDisplayOptions,
   authorMetadata?: AuthorMetadata[]
 ): string {
-  const effectiveAuthors = authorMetadata && authorMetadata.length > 0 ? authorMetadata : template?.authors;
+  const baseAuthors = authorMetadata && authorMetadata.length > 0 ? authorMetadata : template?.authors;
+  const effectiveAuthors = enrichAuthorsWithPaperBios(baseAuthors, paper);
   const paperTitle = paper.title || 'Academic Galley Article';
   const showTitle = options?.showTitleInBody ?? true;
   const showAuthors = options?.showAuthorsInBody ?? true;
@@ -185,7 +188,8 @@ export function assembleGalleyHtml(
     } else {
       fullHtml = `${galleyStyleBlock}\n${fullHtml}`;
     }
-    return injectOrcidLinksIntoHtml(fullHtml, effectiveAuthors);
+    const withOrcids = injectOrcidLinksIntoHtml(fullHtml, effectiveAuthors);
+    return injectAuthorBiosIntoHtml(withOrcids, effectiveAuthors);
   }
 
   // 3. Fallback: Wrap paper body in clean header/footer template skin

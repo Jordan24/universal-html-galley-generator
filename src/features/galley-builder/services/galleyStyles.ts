@@ -62,7 +62,8 @@ export function buildGalleyStyleBlock(options?: GalleyDisplayOptions): string {
       }
       #articleMain, .galley-article-body { max-width: 100%; overflow-wrap: break-word; word-wrap: break-word; }
       a { overflow-wrap: break-word; }
-      .galley-article-body a:not(.orcidImage) { text-decoration: underline; text-underline-offset: 2px; }
+      .galley-article-body a:not(.orcidImage), .modal-body a { text-decoration: underline; text-underline-offset: 2px; }
+      .article-details-bio-toggle:focus-visible { outline: 2px solid #00265a; outline-offset: 2px; }
       .galley-article-body img { max-width: 100%; height: auto; }
       .galley-table-wrapper, .table-wrapper { margin: 1.5rem 0; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
       .article-details-license img { width: auto; height: auto; max-width: 100%; min-height: 0; margin: 0 auto 0 0; display: inline-block; }

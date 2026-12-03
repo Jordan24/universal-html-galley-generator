@@ -52,7 +52,7 @@ export const App: React.FC<AppProps> = ({ initialMobileTab = 'controls' }) => {
     return false;
   });
   const [galleyOptions, setGalleyOptions] = useState<GalleyDisplayOptions>(() => loadSavedGalleyOptions());
-  const { authors, lookupStatus, updateAuthorOrcid, retryAuthorLookup } = useAuthorOrcids(parsedPaper, scrapedTemplate);
+  const { authors, lookupStatus, updateAuthorOrcid, updateAuthorBio, retryAuthorLookup } = useAuthorOrcids(parsedPaper, scrapedTemplate);
   const [mobileTab, setMobileTab] = useState<MobileTab>(initialMobileTab);
   const [isMobile, setIsMobile] = useState<boolean>(() => {
     if (typeof window !== 'undefined' && window.matchMedia) {
@@ -223,6 +223,7 @@ export const App: React.FC<AppProps> = ({ initialMobileTab = 'controls' }) => {
             authors={authors}
             lookupStatus={lookupStatus}
             onUpdateOrcid={updateAuthorOrcid}
+            onUpdateBio={updateAuthorBio}
             onRetryLookup={retryAuthorLookup}
           />
 

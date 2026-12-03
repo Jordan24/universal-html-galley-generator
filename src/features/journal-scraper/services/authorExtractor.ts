@@ -58,6 +58,7 @@ function extractOjsHealthSciencesAuthors(
 
     const metaMatch = findMatchingMetaAuthor(rawName, index, metaAuthors);
     const normalizedOrcid = normalizeOrcidUrl(rawOrcid) || metaMatch?.orcid;
+    const scrapedBioHtml = extractOjsHealthSciencesAuthorBio(doc, detailEl, index);
 
     authors.push({
       id: targetId,
@@ -65,10 +66,37 @@ function extractOjsHealthSciencesAuthors(
       affiliation: domAffiliation || metaMatch?.affiliation,
       orcid: normalizedOrcid || undefined,
       orcidSource: normalizedOrcid ? 'scraped' : undefined,
+      bioHtml: scrapedBioHtml || undefined,
+      bioSource: scrapedBioHtml ? 'scraped' : undefined,
     });
   });
 
   return authors;
+}
+
+function extractOjsHealthSciencesAuthorBio(
+  doc: Document,
+  detailEl: Element | null,
+  index: number
+): string | undefined {
+  const bioToggle = detailEl?.querySelector('.article-details-bio-toggle');
+  const rawTarget =
+    bioToggle?.getAttribute('data-target')?.trim() ||
+    bioToggle?.getAttribute('data-bs-target')?.trim() ||
+    '';
+
+  const modalId = rawTarget.startsWith('#')
+    ? rawTarget.slice(1)
+    : `authorBiographyModal${index + 1}`;
+
+  const modalEl = doc.getElementById(modalId);
+  const modalBody = modalEl?.querySelector('.modal-body');
+  const rawHtml = modalBody?.innerHTML.trim();
+  if (rawHtml) {
+    return rawHtml;
+  }
+
+  return undefined;
 }
 
 function extractOjsDefaultAuthors(
@@ -88,6 +116,7 @@ function extractOjsDefaultAuthors(
     const rawOrcid = li.querySelector('.orcid a[href*="orcid.org"], a[href*="orcid.org"]')?.getAttribute('href');
     const metaMatch = findMatchingMetaAuthor(rawName, index, metaAuthors);
     const normalizedOrcid = normalizeOrcidUrl(rawOrcid) || metaMatch?.orcid;
+    const scrapedBioHtml = extractOjsDefaultAuthorBio(doc, rawName);
 
     authors.push({
       id: `author-${index + 1}`,
@@ -95,10 +124,27 @@ function extractOjsDefaultAuthors(
       affiliation: domAffiliation || metaMatch?.affiliation,
       orcid: normalizedOrcid || undefined,
       orcidSource: normalizedOrcid ? 'scraped' : undefined,
+      bioHtml: scrapedBioHtml || undefined,
+      bioSource: scrapedBioHtml ? 'scraped' : undefined,
     });
   });
 
   return authors;
+}
+
+function extractOjsDefaultAuthorBio(doc: Document, authorName: string): string | undefined {
+  const targetNorm = normalizeAuthorName(authorName);
+  if (!targetNorm) return undefined;
+
+  const bioItems = Array.from(doc.querySelectorAll('.item.author_bios .sub_item'));
+  for (const item of bioItems) {
+    const label = item.querySelector('.label')?.textContent?.trim() || '';
+    const valueHtml = item.querySelector('.value')?.innerHTML.trim() || '';
+    if (valueHtml && normalizeAuthorName(label).includes(targetNorm)) {
+      return valueHtml;
+    }
+  }
+  return undefined;
 }
 
 function extractAuthorsFromMetaTags(doc: Document): AuthorMetadata[] {

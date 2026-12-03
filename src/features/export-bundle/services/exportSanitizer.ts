@@ -38,8 +38,30 @@ export function sanitizeHtmlForExport(htmlContent: string): string {
     doc.querySelectorAll('[data-toggle="dropdown"][aria-expanded="true"]').forEach((btn) => {
       btn.setAttribute('aria-expanded', 'false');
     });
+    doc.querySelectorAll('.modal.show').forEach((modal) => {
+      modal.classList.remove('show');
+      modal.removeAttribute('style');
+      modal.removeAttribute('aria-modal');
+      modal.setAttribute('aria-hidden', 'true');
+    });
     doc.body?.classList.remove('modal-open');
+    if (doc.body?.style.paddingRight) {
+      doc.body.style.removeProperty('padding-right');
+      if (!doc.body.getAttribute('style')?.trim()) {
+        doc.body.removeAttribute('style');
+      }
+    }
     doc.querySelectorAll('.modal-backdrop').forEach((el) => el.remove());
+
+    // 5. Reset expanded OJS author details toggled open during preview
+    doc.querySelectorAll('.article-details-authors .article-details-author').forEach((el) => {
+      el.classList.add('hideAuthor');
+    });
+    doc.querySelectorAll('a.author-string-href.active').forEach((anchor) => {
+      anchor.classList.remove('active');
+      anchor.querySelector('.author-plus')?.classList.remove('hide');
+      anchor.querySelector('.author-minus')?.classList.add('hide');
+    });
 
     return '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
   } catch (err) {

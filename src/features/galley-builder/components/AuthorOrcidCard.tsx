@@ -3,12 +3,14 @@ import { ExternalLink, RefreshCw, Search, X } from 'lucide-react';
 import { AuthorMetadata } from '../../../shared/types/galleyTypes';
 import { OrcidLookupState } from '../hooks/useAuthorOrcids';
 import { normalizeOrcidUrl } from '../../../shared/utils/orcidUtils';
+import { AuthorBioField } from './AuthorBioField';
 import styles from './AuthorOrcidCard.module.css';
 
 interface AuthorOrcidCardProps {
   authors: AuthorMetadata[];
   lookupStatus: Record<string, OrcidLookupState>;
   onUpdateOrcid: (authorId: string, orcidInput: string) => void;
+  onUpdateBio: (authorId: string, bioText: string) => void;
   onRetryLookup: (authorId: string) => void;
 }
 
@@ -36,6 +38,7 @@ export const AuthorOrcidCard: React.FC<AuthorOrcidCardProps> = ({
   authors,
   lookupStatus,
   onUpdateOrcid,
+  onUpdateBio,
   onRetryLookup,
 }) => {
   const [draftValues, setDraftValues] = useState<Record<string, string>>({});
@@ -96,11 +99,11 @@ export const AuthorOrcidCard: React.FC<AuthorOrcidCardProps> = ({
     <div className={styles.cardContainer}>
       <div className={styles.headerRow}>
         <OrcidBadgeIcon size={20} />
-        <span className={styles.title}>Author ORCID Links</span>
+        <span className={styles.title}>Author ORCID &amp; Bio</span>
       </div>
 
       <p className={styles.description}>
-        Auto-matched via OpenAlex &amp; ORCID when missing from the journal page. Edit or paste any ORCID iD to override.
+        Auto-matched ORCID iDs and manuscript biographies populate the author dropdown and Bio popup modal. Edit or clear either field anytime.
       </p>
 
       <div className={styles.authorList}>
@@ -195,6 +198,8 @@ export const AuthorOrcidCard: React.FC<AuthorOrcidCardProps> = ({
                   Enter a valid 16-digit ORCID iD (e.g. 0000-0002-8891-7440)
                 </div>
               )}
+
+              <AuthorBioField author={author} onUpdateBio={onUpdateBio} />
             </div>
           );
         })}

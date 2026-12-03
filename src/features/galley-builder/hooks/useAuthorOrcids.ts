@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { AuthorMetadata, ParsedPaper, ScrapedTemplate } from '../../../shared/types/galleyTypes';
 import { lookupAuthorOrcid } from '../../journal-scraper/services/orcidLookup';
 import { normalizeAuthorName, normalizeOrcidUrl } from '../../../shared/utils/orcidUtils';
+import { formatPlainTextBioToHtml } from '../../../shared/utils/authorBioUtils';
+import { enrichAuthorsWithPaperBios } from '../services/authorBioExtractor';
 import { stripTags } from '../../../shared/utils/stringUtils';
 
 export type OrcidLookupState = 'idle' | 'loading' | 'found' | 'not-found';
@@ -10,13 +12,14 @@ export interface UseAuthorOrcidsResult {
   authors: AuthorMetadata[];
   lookupStatus: Record<string, OrcidLookupState>;
   updateAuthorOrcid: (authorId: string, orcidInput: string) => void;
+  updateAuthorBio: (authorId: string, bioText: string) => void;
   retryAuthorLookup: (authorId: string) => Promise<void>;
 }
 
 /**
  * Derives structured author metadata from the scraped journal template (preferred)
  * or uploaded manuscript, automatically looks up missing ORCID iDs via OpenAlex/ORCID,
- * and allows manual overrides or retries per author.
+ * extracts author biographies from the page or manuscript, and allows manual overrides.
  */
 export function useAuthorOrcids(
   parsedPaper: ParsedPaper | null,
@@ -25,9 +28,11 @@ export function useAuthorOrcids(
   const [authors, setAuthors] = useState<AuthorMetadata[]>([]);
   const [lookupStatus, setLookupStatus] = useState<Record<string, OrcidLookupState>>({});
   const manualOverridesRef = useRef<Map<string, string | undefined>>(new Map());
+  const manualBioOverridesRef = useRef<Map<string, string | undefined>>(new Map());
 
   useEffect(() => {
-    const baseAuthors = deriveBaseAuthors(parsedPaper, scrapedTemplate);
+    const rawBaseAuthors = deriveBaseAuthors(parsedPaper, scrapedTemplate);
+    const baseAuthors = enrichAuthorsWithPaperBios(rawBaseAuthors, parsedPaper) || [];
 
     if (baseAuthors.length === 0) {
       setAuthors([]);
@@ -38,15 +43,22 @@ export function useAuthorOrcids(
     // Apply any user manual overrides matching by normalized name
     const mergedAuthors = baseAuthors.map((author) => {
       const nameKey = normalizeAuthorName(author.name);
+      let next: AuthorMetadata = author;
       if (manualOverridesRef.current.has(nameKey)) {
-        const manualVal = manualOverridesRef.current.get(nameKey);
-        return {
-          ...author,
-          orcid: manualVal,
-          orcidSource: 'manual' as const,
+        next = {
+          ...next,
+          orcid: manualOverridesRef.current.get(nameKey),
+          orcidSource: 'manual',
         };
       }
-      return author;
+      if (manualBioOverridesRef.current.has(nameKey)) {
+        next = {
+          ...next,
+          bioHtml: manualBioOverridesRef.current.get(nameKey),
+          bioSource: 'manual',
+        };
+      }
+      return next;
     });
 
     setAuthors(mergedAuthors);
@@ -129,6 +141,23 @@ export function useAuthorOrcids(
     }));
   }, []);
 
+  const updateAuthorBio = useCallback((authorId: string, bioText: string) => {
+    const formattedHtml = formatPlainTextBioToHtml(bioText);
+    const nextBio = formattedHtml || undefined;
+
+    setAuthors((prev) =>
+      prev.map((author) => {
+        if (author.id !== authorId) return author;
+        manualBioOverridesRef.current.set(normalizeAuthorName(author.name), nextBio);
+        return {
+          ...author,
+          bioHtml: nextBio,
+          bioSource: 'manual',
+        };
+      })
+    );
+  }, []);
+
   const retryAuthorLookup = useCallback(async (authorId: string) => {
     const target = authors.find((a) => a.id === authorId);
     if (!target) return;
@@ -155,6 +184,7 @@ export function useAuthorOrcids(
     authors,
     lookupStatus,
     updateAuthorOrcid,
+    updateAuthorBio,
     retryAuthorLookup,
   };
 }

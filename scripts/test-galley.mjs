@@ -149,6 +149,13 @@ async function runTests() {
     const filesToCheck = [
       './src/features/galley-builder/services/galleyAssembler.ts',
       './src/features/galley-builder/services/galleyStyles.ts',
+      './src/features/galley-builder/services/authorBioExtractor.ts',
+      './src/features/galley-builder/services/authorBioInjector.ts',
+      './src/features/galley-builder/hooks/useAuthorOrcids.ts',
+      './src/features/galley-builder/components/AuthorOrcidCard.tsx',
+      './src/features/galley-builder/components/AuthorBioField.tsx',
+      './src/shared/utils/authorBioUtils.ts',
+      './src/features/journal-scraper/services/authorExtractor.ts',
       './src/features/journal-scraper/services/domSanitizer.ts',
       './src/features/journal-scraper/services/domAssetSanitizer.ts',
       './src/features/export-bundle/services/exportSanitizer.ts',
@@ -483,7 +490,144 @@ async function runTests() {
     );
     console.log('  -> Passed: Version badge verified.');
 
-    console.log('\nAll 11 test suites passed successfully!');
+    // Test 12: Author biography auto-detection and OJS Bio toggle/modal injection (161/218 parity)
+    console.log('✓ Test 12: Verifying author biography extraction and OJS Bio button/modal injection...');
+    const { extractAuthorBiosFromPaper } = await server.ssrLoadModule(
+      './src/features/galley-builder/services/authorBioExtractor.ts'
+    );
+    const { injectAuthorBiosIntoHtml } = await server.ssrLoadModule(
+      './src/features/galley-builder/services/authorBioInjector.ts'
+    );
+    const { formatPlainTextBioToHtml, extractBioPlainText } = await server.ssrLoadModule(
+      './src/shared/utils/authorBioUtils.ts'
+    );
+
+    // 12a: Real-world 141/219 manuscript pattern (Carol C L Tsang vs Carol C. L. Tsang + Bibliography entry)
+    const carolPaper = {
+      ...mockPaper,
+      title: 'Whose Body Is It? The Politics of Abortion in Late Colonial Hong Kong',
+      authors: ['Carol C L Tsang'],
+      sections: [
+        {
+          heading: 'Conclusion',
+          paragraphs: [
+            { text: 'Nevertheless, the recurring absence of such perspectives reflects the broader dynamics of control.' },
+            {
+              text: '<i><b>Carol C. L. Tsang</b><b> </b>is a lecturer in the Department of History at the University of Hong Kong. She is a historian of gender and reproductive health in Hong Kong. Her works have been published in</i> Cold War History<i>, and with Hong Kong University Press.</i>',
+            },
+          ],
+        },
+        {
+          heading: 'Bibliography',
+          paragraphs: [
+            {
+              text: 'Tsang, Carol C. L. “‘Two Is Enough’: Class, Gender and the Nuclear Family Ideal in Cold War Hong Kong.” <i>Cold War History</i> (2025), 1–18.',
+            },
+          ],
+        },
+      ],
+    };
+
+    const carolTemplate = {
+      ...ojsTemplate,
+      targetUrl: 'https://transnationalasia.rice.edu/index.php/ta/article/view/141',
+      fullPageWrapperHtml: `<!DOCTYPE html><html><head><title>Whose Body Is It?</title></head><body><ul class="authors-string"><li><a class="author-string-href" href="#author-1"><span>Carol C L Tsang</span><sup class="author-symbol author-plus">+</sup><sup class="author-symbol author-minus hide">−</sup></a></li></ul><div class="article-details-authors"><div class="article-details-author hideAuthor" id="author-1"><div class="article-details-author-name small-screen">Carol C L Tsang</div><div class="article-details-author-affiliation">The University of Hong Kong</div><div class="article-details-author-orcid"><a href="https://orcid.org/0009-0002-5190-2728" target="_blank">https://orcid.org/0009-0002-5190-2728</a></div></div></div><div id="articleMain"><!-- GALLEY_ARTICLE_BODY_PLACEHOLDER --></div><footer class="site-footer">TA</footer><div id="loginModal" class="modal fade" tabindex="-1" role="dialog"></div></body></html>`,
+      authors: [
+        {
+          id: 'author-1',
+          name: 'Carol C L Tsang',
+          affiliation: 'The University of Hong Kong',
+          orcid: 'https://orcid.org/0009-0002-5190-2728',
+          orcidSource: 'scraped',
+        },
+      ],
+    };
+
+    const carolBios = extractAuthorBiosFromPaper(carolPaper, carolTemplate.authors);
+    assert.ok(carolBios.has('author-1'), 'Should auto-detect Carol C. L. Tsang bio despite period difference in initials');
+    assert.ok(
+      carolBios.get('author-1').includes('lecturer in the Department of History'),
+      'Extracted bio should contain the biography paragraph, not the bibliography citation'
+    );
+    assert.ok(
+      !carolBios.get('author-1').includes('Two Is Enough'),
+      'Bibliography entry starting with Last, First must not be mistaken for a bio'
+    );
+
+    const carolHtml = assembleGalleyHtml(carolPaper, carolTemplate);
+    assert.ok(
+      carolHtml.includes('<button type="button" class="article-details-bio-toggle" data-toggle="modal" data-target="#authorBiographyModal1">Bio</button>'),
+      'Assembled OJS galley must include .article-details-bio-toggle button matching 161/218'
+    );
+    // Ensure button is placed inside #author-1 AFTER .article-details-author-orcid, not inside .article-details-author-orcid
+    const orcidEndIdx = carolHtml.indexOf('https://orcid.org/0009-0002-5190-2728</a></div>');
+    const bioBtnIdx = carolHtml.indexOf('<button type="button" class="article-details-bio-toggle"');
+    assert.ok(orcidEndIdx > -1 && bioBtnIdx > orcidEndIdx, 'Bio toggle button must appear right after .article-details-author-orcid');
+
+    assert.ok(
+      carolHtml.includes('<div class="modal fade" id="authorBiographyModal1" tabindex="-1" role="dialog" aria-labelledby="authorBiographyModalTitle1" aria-hidden="true">'),
+      'Assembled OJS galley must include #authorBiographyModal1 Bootstrap modal matching 161/218'
+    );
+    assert.ok(
+      carolHtml.includes('<div class="modal-title" id="authorBiographyModalTitle1">Carol C L Tsang</div>'),
+      'Bio modal title should match author name and aria-labelledby'
+    );
+    assert.ok(
+      carolHtml.indexOf('id="authorBiographyModal1"') < carolHtml.indexOf('id="loginModal"'),
+      'Bio modal should be inserted before #loginModal matching 161/218'
+    );
+
+    // 12b: Real-world 161/218 Sonia Ryang manuscript bio detection
+    const soniaBioPaper = {
+      ...soniaPaper,
+      sections: [
+        {
+          heading: 'Introduction',
+          paragraphs: [
+            { text: 'Abortion offers a uniquely productive analytical window.' },
+            {
+              text: '<strong><em>Sonia Ryang </em></strong><em>is T. T. and W. F. Chao Professor of Asian Studies at Rice University. Her recent publications include </em>Do You Still Love the Great Leader?<em> (2027).</em>',
+            },
+          ],
+        },
+        { heading: 'References', paragraphs: [{ text: 'Ryang, Sonia. 2021. Language and Truth.' }] },
+      ],
+    };
+    const soniaBios = extractAuthorBiosFromPaper(soniaBioPaper, ojsTemplate.authors);
+    assert.ok(
+      soniaBios.get('author-1')?.includes('Chao Professor of Asian Studies'),
+      'Should detect Sonia Ryang bio paragraph before References'
+    );
+
+    // 12c: Explicit "About the Author" section & plain-text formatting roundtrip
+    const explicitBioPaper = {
+      ...mockPaper,
+      authors: ['Alice Researcher'],
+      sections: [
+        { heading: 'Introduction', paragraphs: [{ text: 'Body text.' }] },
+        {
+          heading: 'About the Author',
+          paragraphs: [{ text: 'Alice Researcher teaches media studies at State University.' }],
+        },
+      ],
+    };
+    const explicitBios = extractAuthorBiosFromPaper(explicitBioPaper, [{ id: 'author-1', name: 'Alice Researcher' }]);
+    assert.ok(explicitBios.get('author-1')?.includes('media studies'), 'Should extract bio from explicit About the Author section');
+
+    const manualBioHtml = formatPlainTextBioToHtml('Line 1 & more\n\nParagraph 2');
+    assert.equal(manualBioHtml, '<p>Line 1 &amp; more</p>\n<p>Paragraph 2</p>');
+    assert.equal(extractBioPlainText(manualBioHtml), 'Line 1 & more\n\nParagraph 2');
+
+    // 12d: Manual clear removes Bio button and modal
+    const clearedHtml = injectAuthorBiosIntoHtml(carolHtml, [
+      { id: 'author-1', name: 'Carol C L Tsang', bioHtml: undefined, bioSource: 'manual' },
+    ]);
+    assert.ok(!/<button\b[^>]*article-details-bio-toggle/i.test(clearedHtml), 'Manual bio clear must remove Bio toggle button');
+    assert.ok(!clearedHtml.includes('id="authorBiographyModal1"'), 'Manual bio clear must remove Bio modal');
+
+    console.log('  -> Passed: Author biography extraction and OJS Bio modal injection verified.');
+
+    console.log('\nAll 12 test suites passed successfully!');
   } finally {
     await server.close();
   }

@@ -45,6 +45,8 @@ export interface AuthorMetadata {
   affiliation?: string;
   orcid?: string;
   orcidSource?: 'scraped' | 'auto' | 'manual';
+  bioHtml?: string;
+  bioSource?: 'scraped' | 'manuscript' | 'manual';
 }
 
 export interface ScrapedTemplate {
