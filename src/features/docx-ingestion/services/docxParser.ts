@@ -64,6 +64,7 @@ export async function parseDocxGalleyFile(file: File): Promise<ParsedPaper> {
     title: finalTitle,
     authors,
     abstract: docBody.abstract,
+    keywords: docBody.keywords,
     sections: docBody.sections.length > 0
       ? docBody.sections
       : [{ heading: 'Article Body', paragraphs: [{ text: docBody.rawText || file.name, isBlockQuote: false }] }],

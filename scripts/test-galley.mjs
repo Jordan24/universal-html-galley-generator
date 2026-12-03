@@ -157,6 +157,8 @@ async function runTests() {
       './src/features/galley-builder/services/bioEditorCommands.ts',
       './src/shared/utils/authorBioUtils.ts',
       './src/shared/utils/authorBioRichText.ts',
+      './src/shared/utils/stringUtils.ts',
+      './src/features/docx-ingestion/services/docxDocumentParser.ts',
       './src/features/journal-scraper/services/authorExtractor.ts',
       './src/features/journal-scraper/services/domSanitizer.ts',
       './src/features/journal-scraper/services/domAssetSanitizer.ts',
@@ -672,7 +674,97 @@ async function runTests() {
 
     console.log('  -> Passed: Author biography extraction and OJS Bio modal injection verified.');
 
-    console.log('\nAll 12 test suites passed successfully!');
+    // Test 13: Keywords Header 2, Large, Bold formatting & label stripping
+    console.log('✓ Test 13: Verifying Keywords Header 2, Large, Bold heading after Abstract...');
+    const {
+      ABSTRACT_LABEL_PATTERN,
+      KEYWORDS_LABEL_PATTERN,
+      isKeywordsPrefix,
+      stripLeadingLabel,
+    } = await server.ssrLoadModule('./src/shared/utils/stringUtils.ts');
+
+    // 13a: Label detection & balanced HTML stripping
+    assert.equal(isKeywordsPrefix('Keywords: Abortion, Policy'), true);
+    assert.equal(isKeywordsPrefix('Keywords'), true);
+    assert.equal(isKeywordsPrefix('Key words: Abortion, Policy'), true);
+    assert.equal(isKeywordsPrefix('Key-words: Abortion, Policy'), true);
+    assert.equal(isKeywordsPrefix('keywords: abortion'), true);
+    assert.equal(isKeywordsPrefix('keywords used in newspaper articles'), false);
+
+    assert.equal(
+      stripLeadingLabel('<b>Keywords:</b> Abortion, Demographic Policies', KEYWORDS_LABEL_PATTERN),
+      'Abortion, Demographic Policies'
+    );
+    assert.equal(
+      stripLeadingLabel('<strong><i>Keywords</i>:</strong> Abortion, Policy', KEYWORDS_LABEL_PATTERN),
+      'Abortion, Policy'
+    );
+    assert.equal(stripLeadingLabel('<b>Keywords</b>', KEYWORDS_LABEL_PATTERN), '');
+    assert.equal(
+      stripLeadingLabel('Keywords: <i>Abortion</i>, South Korea', KEYWORDS_LABEL_PATTERN),
+      '<i>Abortion</i>, South Korea'
+    );
+    assert.equal(
+      stripLeadingLabel('<b>Keywords: Abortion, South Korea</b>', KEYWORDS_LABEL_PATTERN),
+      '<b>Abortion, South Korea</b>'
+    );
+    assert.equal(stripLeadingLabel('<b>Abstract</b>', ABSTRACT_LABEL_PATTERN), '');
+
+    // 13b: Assembled HTML renders Keywords after Abstract with Header 2, Large, Bold "Keywords"
+    const paperWithKeywords = {
+      ...mockPaper,
+      keywords: 'Abortion, Demographic Policies, Family Planning, Newspaper, Gender, South Korea',
+    };
+    const kwHtml = assembleGalleyHtml(paperWithKeywords, null);
+    const abstractIdx = kwHtml.indexOf('class="galley-article-abstract"');
+    const keywordsIdx = kwHtml.indexOf('class="galley-article-keywords"');
+    const introIdx = kwHtml.indexOf('>Introduction</h2>');
+    assert.ok(abstractIdx !== -1 && keywordsIdx !== -1 && introIdx !== -1, 'Abstract, Keywords, and Introduction should all render');
+    assert.ok(abstractIdx < keywordsIdx && keywordsIdx < introIdx, 'Keywords block must appear after Abstract and before Introduction');
+    assert.ok(
+      kwHtml.includes('<h2 class="galley-heading galley-keywords-heading" style="font-size: large; font-weight: 700; margin-top: 0; margin-bottom: 0.75rem; ">Keywords</h2>'),
+      'Keywords heading must be an <h2> with font-size: large and font-weight: 700 and exact text "Keywords"'
+    );
+    assert.ok(
+      kwHtml.includes('Abortion, Demographic Policies, Family Planning, Newspaper, Gender, South Korea'),
+      'Keywords list text must render below Keywords heading'
+    );
+    assert.ok(
+      !kwHtml.includes('<strong>Keywords:</strong>'),
+      'Keywords must not be rendered as inline <strong>Keywords:</strong> inside Abstract paragraph'
+    );
+    assert.ok(
+      kwHtml.includes('.galley-keywords-heading { font-size: large !important; margin-top: 0 !important; }'),
+      'Mobile CSS must preserve large font size for Keywords heading'
+    );
+
+    // 13c: Legacy inline keywords inside paper.abstract fallback cleanly splits into Keywords block
+    const legacyKeywordsPaper = {
+      ...mockPaper,
+      abstract: 'Abstract body text.<br><br><strong>Keywords:</strong> Abortion, South Korea',
+    };
+    const legacyKwHtml = assembleGalleyHtml(legacyKeywordsPaper, null);
+    assert.ok(legacyKwHtml.includes('class="galley-article-keywords"'), 'Legacy inline keywords should be split into Keywords block');
+    assert.ok(legacyKwHtml.includes('>Keywords</h2>'), 'Legacy inline keywords should be preceded by Keywords h2 heading');
+    assert.ok(!legacyKwHtml.includes('<strong>Keywords:</strong>'), 'Legacy inline <strong>Keywords:</strong> label should be removed');
+
+    // 13d: Options integration (showAbstractInBody, headingTransform, headingNumbering)
+    const hiddenAbsHtml = assembleGalleyHtml(paperWithKeywords, null, {
+      ...customOptions,
+      showAbstractInBody: false,
+    });
+    assert.ok(!hiddenAbsHtml.includes('class="galley-article-keywords"'), 'Keywords block should hide when showAbstractInBody is false');
+
+    const transformedKwHtml = assembleGalleyHtml(paperWithKeywords, null, customOptions);
+    assert.ok(
+      transformedKwHtml.includes('galley-keywords-heading" style="font-size: large; font-weight: 700; margin-top: 0; margin-bottom: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em;">Keywords</h2>'),
+      'Keywords heading should respect uppercase headingTransform and remain unnumbered'
+    );
+    assert.ok(transformedKwHtml.includes('1. Introduction'), 'Section numbering should start at Introduction, not Keywords');
+
+    console.log('  -> Passed: Keywords Header 2, Large, Bold heading and parsing verified.');
+
+    console.log('\nAll 13 test suites passed successfully!');
   } finally {
     await server.close();
   }

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Globe, RefreshCw, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Globe, RefreshCw, CheckCircle2, AlertCircle, ChevronDown } from 'lucide-react';
 import { ScrapedTemplate } from '../../../shared/types/galleyTypes';
 import { PROXY_OPTIONS, fetchHtmlViaProxy } from '../services/corsProxy';
 import { parseAndSanitizeJournalDom } from '../services/domSanitizer';
@@ -147,18 +147,21 @@ export const UrlScraperForm: React.FC<UrlScraperFormProps> = ({
 
       <div className={styles.inputGroup}>
         <label htmlFor="cors-proxy-select" className={styles.label}>CORS Fetch Proxy</label>
-        <select
-          id="cors-proxy-select"
-          className={styles.selectField}
-          value={proxyId}
-          onChange={(e) => handleProxyIdChange(e.target.value)}
-        >
-          {PROXY_OPTIONS.map((opt) => (
-            <option key={opt.id} value={opt.id}>
-              {opt.name}
-            </option>
-          ))}
-        </select>
+        <div className={styles.selectWrapper}>
+          <select
+            id="cors-proxy-select"
+            className={styles.selectField}
+            value={proxyId}
+            onChange={(e) => handleProxyIdChange(e.target.value)}
+          >
+            {PROXY_OPTIONS.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.name}
+              </option>
+            ))}
+          </select>
+          <ChevronDown size={16} className={styles.selectChevron} aria-hidden="true" />
+        </div>
       </div>
 
       {proxyId === 'custom' && (

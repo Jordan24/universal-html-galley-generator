@@ -78,14 +78,45 @@
   cursor: not-allowed;
 }
 
+.selectWrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
 .selectField {
+  width: 100%;
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
   background: var(--bg-base);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  padding: 0.55rem 0.75rem;
+  padding: 0.55rem 2.25rem 0.55rem 0.75rem;
   color: var(--text-primary);
   font-size: 0.8125rem;
   font-family: inherit;
+  cursor: pointer;
+  transition: border-color var(--transition-fast);
+}
+
+.selectField:focus {
+  border-color: var(--accent-primary);
+}
+
+.selectChevron {
+  position: absolute;
+  right: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-secondary);
+  pointer-events: none;
+  transition: color var(--transition-fast);
+}
+
+.selectWrapper:hover .selectChevron,
+.selectField:focus + .selectChevron {
+  color: var(--text-primary);
 }
 
 
@@ -134,7 +165,7 @@
 
   .selectField {
     font-size: 16px;
-    padding: 0.65rem 0.75rem;
+    padding: 0.65rem 2.25rem 0.65rem 0.75rem;
   }
 
   .fetchButton {

@@ -33,6 +33,7 @@ export interface ParsedPaper {
   title: string;
   authors: string[];
   abstract: string;
+  keywords?: string;
   sections: PaperSection[];
   footnotes: FootnoteItem[];
   figures: ParsedFigure[];

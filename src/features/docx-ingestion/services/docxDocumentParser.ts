@@ -1,7 +1,14 @@
 import { PaperSection, ParsedFigure, FootnoteItem } from '../../../shared/types/galleyTypes';
 import { DocxStyle, DocxRelationship, DocxMedia } from '../types/docxTypes';
 import { linkifyHtml } from '../../../shared/utils/linkifier';
-import { cleanUpHtmlTags, stripTags } from '../../../shared/utils/stringUtils';
+import {
+  ABSTRACT_LABEL_PATTERN,
+  KEYWORDS_LABEL_PATTERN,
+  cleanUpHtmlTags,
+  isKeywordsPrefix,
+  stripLeadingLabel,
+  stripTags,
+} from '../../../shared/utils/stringUtils';
 import { isSectionHeading } from '../../pdf-ingestion/services/headingDetector';
 import { parseDocxTable } from './docxTableParser';
 import { parseRun, parseHyperlink, extractDrawingMediaList } from './docxRunParser';
@@ -11,6 +18,7 @@ export interface ParsedDocxBody {
   title: string;
   authors: string[];
   abstract: string;
+  keywords?: string;
   sections: PaperSection[];
   figures: ParsedFigure[];
   rawText: string;
@@ -132,7 +140,7 @@ function assembleDocxStructure(
   let keywords = '';
   const sections: PaperSection[] = [];
   let currentSection: PaperSection | null = null;
-  let mode: 'HEADER' | 'ABSTRACT' | 'BODY' = 'HEADER';
+  let mode: 'HEADER' | 'ABSTRACT' | 'KEYWORDS' | 'BODY' = 'HEADER';
 
   for (let i = 0; i < rawParagraphs.length; i++) {
     // Skip consumed caption paragraphs and media-only paragraphs
@@ -162,22 +170,36 @@ function assembleDocxStructure(
 
     if (plainLower.startsWith('abstract') || p.isAbstract) {
       mode = 'ABSTRACT';
-      const content = p.html.replace(/^(\s*<[^>]+>)*abstract[\s\:]*/i, '').trim();
+      const content = stripLeadingLabel(p.html, ABSTRACT_LABEL_PATTERN);
       if (content) abstract += (abstract ? ' ' : '') + content;
       continue;
     }
 
     if (mode === 'ABSTRACT') {
-      if (plainLower.startsWith('keywords') || plainLower.startsWith('key words')) {
-        const kw = p.html.replace(/^(\s*<[^>]+>)*key\s*words[\s\:]*/i, '').trim();
-        if (kw) keywords = kw;
-        mode = 'BODY';
+      if (isKeywordsPrefix(plain)) {
+        const kw = stripLeadingLabel(p.html, KEYWORDS_LABEL_PATTERN);
+        if (kw) {
+          keywords = kw;
+          mode = 'BODY';
+        } else {
+          mode = 'KEYWORDS';
+        }
         continue;
       }
       if (p.isHeading || isSectionHeading(plain)) {
         mode = 'BODY';
       } else {
         abstract += (abstract ? '<br><br>' : '') + p.html;
+        continue;
+      }
+    }
+
+    if (mode === 'KEYWORDS') {
+      if (p.isHeading || isSectionHeading(plain)) {
+        mode = 'BODY';
+      } else {
+        keywords = p.html;
+        mode = 'BODY';
         continue;
       }
     }
@@ -201,10 +223,8 @@ function assembleDocxStructure(
 
   if (currentSection) sections.push(currentSection);
 
-  let fullAbstract = linkifyHtml(cleanUpHtmlTags(abstract));
-  if (keywords) {
-    fullAbstract += (fullAbstract ? '<br><br>' : '') + `<strong>Keywords:</strong> ${linkifyHtml(cleanUpHtmlTags(keywords))}`;
-  }
+  const fullAbstract = linkifyHtml(cleanUpHtmlTags(abstract));
+  const fullKeywords = keywords ? linkifyHtml(cleanUpHtmlTags(keywords)) : undefined;
 
   const rawText = rawParagraphs.map(p => p.plainText).join('\n\n');
 
@@ -212,6 +232,7 @@ function assembleDocxStructure(
     title,
     authors: authors.length > 0 ? authors : [],
     abstract: fullAbstract,
+    keywords: fullKeywords,
     sections,
     figures,
     rawText,

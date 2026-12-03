@@ -46,19 +46,41 @@ export function assembleGalleyHtml(
     ? `background: ${hexToRgba(cardColor, 0.06)}; border-left: 4px solid ${cardColor}; padding: 1.25rem 1.5rem; border-radius: 8px; margin-bottom: 2rem;`
     : 'margin-bottom: 2rem;';
 
-  const abstractHtml = showAbstract && paper.abstract
+  let effectiveAbstract = paper.abstract || '';
+  let effectiveKeywords = paper.keywords?.trim() || '';
+
+  // Fallback: split legacy inline "<strong>Keywords:</strong> ..." appended to abstract
+  if (!effectiveKeywords && effectiveAbstract) {
+    const inlineKwMatch = effectiveAbstract.match(
+      /(?:<br\s*\/?>\s*)+<(?:strong|b)>\s*key[\s-]*words\s*:?\s*<\/(?:strong|b)>\s*:?\s*([\s\S]+)$/i
+    );
+    if (inlineKwMatch) {
+      effectiveAbstract = effectiveAbstract.slice(0, inlineKwMatch.index).trim();
+      effectiveKeywords = inlineKwMatch[1].trim();
+    }
+  }
+
+  const abstractHtml = showAbstract && effectiveAbstract
     ? `<div class="galley-article-abstract" style="${abstractCardStyle}">
         <h2 class="galley-heading" style="font-size: 1.3rem; font-weight: 700; margin-top: 0; margin-bottom: 0.75rem; ${headingTransformCss}">Abstract</h2>
-        <p class="galley-paragraph" style="font-size: 1.05rem; line-height: ${lineSpacing}; margin-bottom: 0; ${textAlignStyle}">${paper.abstract}</p>
+        <p class="galley-paragraph" style="font-size: 1.05rem; line-height: ${lineSpacing}; margin-bottom: 0; ${textAlignStyle}">${effectiveAbstract}</p>
       </div>`
     : '';
 
-  const hasHeaderContent = Boolean(titleHtml || authorsHtml || abstractHtml);
+  const keywordsHtml = showAbstract && effectiveKeywords
+    ? `<div class="galley-article-keywords" style="margin-bottom: 2rem;">
+        <h2 class="galley-heading galley-keywords-heading" style="font-size: large; font-weight: 700; margin-top: 0; margin-bottom: 0.75rem; ${headingTransformCss}">Keywords</h2>
+        <p class="galley-paragraph" style="font-size: 1.05rem; line-height: ${lineSpacing}; margin-bottom: 0; ${textAlignStyle}">${effectiveKeywords}</p>
+      </div>`
+    : '';
+
+  const hasHeaderContent = Boolean(titleHtml || authorsHtml || abstractHtml || keywordsHtml);
   const articleHeaderMarkup = hasHeaderContent
     ? `<header class="galley-article-header" style="margin-bottom: 2rem;">
         ${titleHtml}
         ${authorsHtml}
         ${abstractHtml}
+        ${keywordsHtml}
       </header>`
     : '';
 

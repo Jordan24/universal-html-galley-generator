@@ -92,11 +92,13 @@ export function buildGalleyStyleBlock(options?: GalleyDisplayOptions): string {
         .galley-article-title { font-size: 1.5rem !important; }
         .galley-article-authors { font-size: 0.95rem !important; margin-bottom: 1.25rem !important; }
         .galley-article-abstract { padding: 1rem 1.15rem !important; margin-bottom: 1.5rem !important; }
+        .galley-article-keywords { margin-bottom: 1.5rem !important; }
         .galley-blockquote { margin: 1.25rem 0.75rem !important; }
         .galley-figure { margin: 1.5rem 0 !important; }
         .galley-figure-img { max-width: 100% !important; min-width: 0 !important; height: auto !important; }
         .galley-section { margin-bottom: 1.25rem !important; }
         .galley-heading { font-size: 1.25rem !important; margin-top: 1.5rem !important; }
+        .galley-keywords-heading { font-size: large !important; margin-top: 0 !important; }
         .galley-paragraph { font-size: 1rem !important; }
         .footnotes { margin-top: 2rem !important; }
       }

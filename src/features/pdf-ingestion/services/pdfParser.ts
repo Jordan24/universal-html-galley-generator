@@ -1,6 +1,12 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import { FootnoteItem, ParsedPaper, PaperSection, ParsedFigure } from '../../../shared/types/galleyTypes';
 import { linkifyHtml, consolidateAdjacentAnchors } from '../../../shared/utils/linkifier';
+import {
+  ABSTRACT_LABEL_PATTERN,
+  KEYWORDS_LABEL_PATTERN,
+  isKeywordsPrefix,
+  stripLeadingLabel,
+} from '../../../shared/utils/stringUtils';
 import { renderSuperscriptRefHtml } from '../../galley-builder/services/footnoteAnchors';
 
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.mjs?url';
@@ -297,8 +303,8 @@ function extractStructureFromPageLines(
     if (plainTxt.toLowerCase().startsWith('abstract')) {
       mode = 'ABSTRACT';
       headerLineKeys.add(lineKey);
-      const absContent = txt.replace(/^(\s*<[^>]+>)*abstract[\s\:]*/i, '');
-      if (absContent.trim()) {
+      const absContent = stripLeadingLabel(txt, ABSTRACT_LABEL_PATTERN);
+      if (absContent) {
         abstractRaw += absContent;
       }
       continue;
@@ -315,12 +321,12 @@ function extractStructureFromPageLines(
         headerLinesBeforeAbstract.push({ rawText: txt });
       }
     } else if (mode === 'ABSTRACT') {
-      if (plainTxt.toLowerCase().startsWith('keywords') || plainTxt.toLowerCase().startsWith('key words')) {
+      if (isKeywordsPrefix(plainTxt)) {
         mode = 'KEYWORDS';
         lastKwY = l.y;
         headerLineKeys.add(lineKey);
-        const kwContent = txt.replace(/^(\s*<[^>]+>)*key\s*words[\s\:]*/i, '');
-        if (kwContent.trim()) {
+        const kwContent = stripLeadingLabel(txt, KEYWORDS_LABEL_PATTERN);
+        if (kwContent) {
           keywordsRaw += kwContent;
         }
         continue;
@@ -356,12 +362,10 @@ function extractStructureFromPageLines(
   title = cleanUpHtmlTags(titleLines.join(' '));
   authors = authorLines.map(a => linkifyHtml(cleanUpHtmlTags(a)));
 
-  let abstractClean = linkifyHtml(cleanUpHtmlTags(abstractRaw));
-  if (keywordsRaw.trim()) {
-    const keywordsClean = linkifyHtml(cleanUpHtmlTags(keywordsRaw));
-    abstractClean += (abstractClean ? '<br><br>' : '') + `<strong>Keywords:</strong> ${keywordsClean}`;
-  }
-  abstract = abstractClean;
+  abstract = linkifyHtml(cleanUpHtmlTags(abstractRaw));
+  const keywords = keywordsRaw.trim()
+    ? linkifyHtml(cleanUpHtmlTags(keywordsRaw))
+    : undefined;
 
   // 2. Dynamic Footnote Extraction across all pages (Y < 220)
   pageLines.forEach(p => {
@@ -408,6 +412,7 @@ function extractStructureFromPageLines(
     title: title || fileName.replace(/\.pdf$/i, ''),
     authors: authors.length > 0 ? authors : ['Academic Author(s)'],
     abstract,
+    keywords,
     sections: finalSections.length > 0 ? finalSections : [{ heading: 'Article Body', paragraphs: [{ text: fileName, isBlockQuote: false }] }],
     footnotes: sortedFootnotes,
     figures,
