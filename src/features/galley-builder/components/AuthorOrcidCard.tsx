@@ -10,7 +10,7 @@ interface AuthorOrcidCardProps {
   authors: AuthorMetadata[];
   lookupStatus: Record<string, OrcidLookupState>;
   onUpdateOrcid: (authorId: string, orcidInput: string) => void;
-  onUpdateBio: (authorId: string, bioText: string) => void;
+  onUpdateBio: (authorId: string, bioHtml: string) => void;
   onRetryLookup: (authorId: string) => void;
 }
 

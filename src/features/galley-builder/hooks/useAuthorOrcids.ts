@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { AuthorMetadata, ParsedPaper, ScrapedTemplate } from '../../../shared/types/galleyTypes';
 import { lookupAuthorOrcid } from '../../journal-scraper/services/orcidLookup';
 import { normalizeAuthorName, normalizeOrcidUrl } from '../../../shared/utils/orcidUtils';
-import { formatPlainTextBioToHtml } from '../../../shared/utils/authorBioUtils';
+import { normalizeBioRichHtml } from '../../../shared/utils/authorBioRichText';
 import { enrichAuthorsWithPaperBios } from '../services/authorBioExtractor';
 import { stripTags } from '../../../shared/utils/stringUtils';
 
@@ -12,7 +12,7 @@ export interface UseAuthorOrcidsResult {
   authors: AuthorMetadata[];
   lookupStatus: Record<string, OrcidLookupState>;
   updateAuthorOrcid: (authorId: string, orcidInput: string) => void;
-  updateAuthorBio: (authorId: string, bioText: string) => void;
+  updateAuthorBio: (authorId: string, bioHtml: string) => void;
   retryAuthorLookup: (authorId: string) => Promise<void>;
 }
 
@@ -141,8 +141,8 @@ export function useAuthorOrcids(
     }));
   }, []);
 
-  const updateAuthorBio = useCallback((authorId: string, bioText: string) => {
-    const formattedHtml = formatPlainTextBioToHtml(bioText);
+  const updateAuthorBio = useCallback((authorId: string, bioHtml: string) => {
+    const formattedHtml = normalizeBioRichHtml(bioHtml);
     const nextBio = formattedHtml || undefined;
 
     setAuthors((prev) =>

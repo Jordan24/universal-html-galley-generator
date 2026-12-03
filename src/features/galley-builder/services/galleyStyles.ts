@@ -79,7 +79,9 @@ export function buildGalleyStyleBlock(options?: GalleyDisplayOptions): string {
       .galley-footnote-item:target { background: #eff6ff; padding: 0.25rem 0.5rem; border-radius: 4px; outline: 2px solid #3b82f6; }
       :where(.footnote-backref) { color: #2563eb; }
       .galley-article-body .footnote-backref, .footnote-backref { text-decoration: none; margin-right: 0.35rem; font-weight: 700; }
-      .galley-article-body i, .galley-article-body em { font-style: italic; }
+      .galley-article-body i, .galley-article-body em, .modal-body i, .modal-body em { font-style: italic; }
+      .modal-body b, .modal-body strong { font-weight: 700; }
+      .modal-body u { text-decoration: underline; text-underline-offset: 2px; }
       :where(.orcidImage) { display: inline-flex; align-items: center; margin-left: 0.3em; vertical-align: middle; text-decoration: none; }
       :where(.orcid_icon) { width: 1.15em; height: 1.15em; vertical-align: middle; display: inline-block; }
       @media (max-width: 640px) {

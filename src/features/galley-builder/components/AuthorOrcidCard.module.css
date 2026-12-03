@@ -170,80 +170,6 @@
   line-height: 1.35;
 }
 
-.bioSection {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  margin-top: 0.25rem;
-  padding-top: 0.5rem;
-  border-top: 1px solid var(--border-subtle);
-}
-
-.bioHeaderRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.bioHeaderActions {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.bioLabel {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-
-.bioClearBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  background: var(--bg-base);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: color var(--transition-fast), border-color var(--transition-fast);
-}
-
-.bioClearBtn:hover {
-  color: var(--text-primary);
-  border-color: var(--accent-primary);
-}
-
-.bioClearBtn:focus-visible {
-  outline: 2px solid var(--accent-primary);
-  outline-offset: 2px;
-}
-
-.bioTextarea {
-  width: 100%;
-  box-sizing: border-box;
-  min-height: 68px;
-  resize: vertical;
-  background: var(--bg-base);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  padding: 0.5rem 0.65rem;
-  color: var(--text-primary);
-  font-size: 0.785rem;
-  font-family: inherit;
-  line-height: 1.45;
-  transition: border-color var(--transition-fast);
-}
-
-.bioTextarea:focus {
-  outline: none;
-  border-color: var(--accent-primary);
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
-}
-
 @media (max-width: 768px) {
   .cardContainer {
     padding: 1.15rem 1rem;
@@ -256,10 +182,6 @@
   .inputField {
     font-size: 16px;
     padding: 0.55rem 0.7rem;
-  }
-
-  .bioTextarea {
-    font-size: 16px;
   }
 
   .iconBtn {

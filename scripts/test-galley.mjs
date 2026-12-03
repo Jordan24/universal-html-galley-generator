@@ -154,7 +154,9 @@ async function runTests() {
       './src/features/galley-builder/hooks/useAuthorOrcids.ts',
       './src/features/galley-builder/components/AuthorOrcidCard.tsx',
       './src/features/galley-builder/components/AuthorBioField.tsx',
+      './src/features/galley-builder/services/bioEditorCommands.ts',
       './src/shared/utils/authorBioUtils.ts',
+      './src/shared/utils/authorBioRichText.ts',
       './src/features/journal-scraper/services/authorExtractor.ts',
       './src/features/journal-scraper/services/domSanitizer.ts',
       './src/features/journal-scraper/services/domAssetSanitizer.ts',
@@ -624,6 +626,49 @@ async function runTests() {
     ]);
     assert.ok(!/<button\b[^>]*article-details-bio-toggle/i.test(clearedHtml), 'Manual bio clear must remove Bio toggle button');
     assert.ok(!clearedHtml.includes('id="authorBiographyModal1"'), 'Manual bio clear must remove Bio modal');
+
+    // 12e: Rich text Bio formatting (bold, italic, underline), sanitization, and SSR toolbar render
+    const { normalizeBioRichHtml } = await server.ssrLoadModule(
+      './src/shared/utils/authorBioRichText.ts'
+    );
+    const { AuthorBioField } = await server.ssrLoadModule(
+      './src/features/galley-builder/components/AuthorBioField.tsx'
+    );
+
+    const richInput = '<p><b>Youlim Kim</b> defended her dissertation on <i>East Asian Futures</i> at <u>Ruhr University Bochum</u>.<script>alert(1)</script></p>';
+    const normalizedRich = normalizeBioRichHtml(richInput);
+    assert.ok(normalizedRich.includes('<strong>Youlim Kim</strong>'), 'normalizeBioRichHtml should preserve bold as <strong>');
+    assert.ok(normalizedRich.includes('<em>East Asian Futures</em>'), 'normalizeBioRichHtml should preserve italic as <em>');
+    assert.ok(normalizedRich.includes('<u>Ruhr University Bochum</u>'), 'normalizeBioRichHtml should preserve underline as <u>');
+    assert.ok(!normalizedRich.includes('<script'), 'normalizeBioRichHtml must strip script tags');
+    assert.equal(normalizeBioRichHtml('<p><br></p>'), '', 'normalizeBioRichHtml should collapse blank HTML to empty string');
+
+    const richBioGalley = injectAuthorBiosIntoHtml(carolHtml, [
+      { id: 'author-1', name: 'Carol C L Tsang', bioHtml: normalizedRich, bioSource: 'manual' },
+    ]);
+    assert.ok(
+      richBioGalley.includes('<strong>Youlim Kim</strong>') &&
+      richBioGalley.includes('<em>East Asian Futures</em>') &&
+      richBioGalley.includes('<u>Ruhr University Bochum</u>'),
+      'Injected OJS Bio modal must preserve bold, italic, and underline formatting'
+    );
+    assert.ok(
+      carolHtml.includes('.modal-body b, .modal-body strong { font-weight: 700; }') &&
+      carolHtml.includes('.modal-body u { text-decoration: underline;'),
+      'Galley styles should explicitly preserve bold, italic, and underline inside .modal-body'
+    );
+
+    const bioFieldHtml = renderToString(
+      React.createElement(AuthorBioField, {
+        author: { id: 'author-1', name: 'Youlim Kim', bioHtml: normalizedRich, bioSource: 'manual' },
+        onUpdateBio: () => {},
+      })
+    );
+    assert.ok(bioFieldHtml.includes('role="toolbar"'), 'AuthorBioField should render a formatting toolbar');
+    assert.ok(bioFieldHtml.includes('aria-label="Bold"'), 'AuthorBioField toolbar should include Bold button');
+    assert.ok(bioFieldHtml.includes('aria-label="Italic"'), 'AuthorBioField toolbar should include Italic button');
+    assert.ok(bioFieldHtml.includes('aria-label="Underline"'), 'AuthorBioField toolbar should include Underline button');
+    assert.ok(bioFieldHtml.includes('role="textbox"'), 'AuthorBioField should render an accessible rich textbox');
 
     console.log('  -> Passed: Author biography extraction and OJS Bio modal injection verified.');
 
