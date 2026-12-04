@@ -1,7 +1,8 @@
 import { FootnoteItem } from '../../../shared/types/galleyTypes';
-import { DocxRelationship } from '../types/docxTypes';
+import { DocxRelationship, DocxStyle } from '../types/docxTypes';
 import { linkifyHtml } from '../../../shared/utils/linkifier';
 import { escapeHtml, cleanUpHtmlTags } from '../../../shared/utils/stringUtils';
+import { resolveEffectiveRunFormatting } from './docxRunParser';
 
 /**
  * Parses word/footnotes.xml to extract structured FootnoteItem definitions
@@ -9,7 +10,8 @@ import { escapeHtml, cleanUpHtmlTags } from '../../../shared/utils/stringUtils';
  */
 export function parseDocxFootnotesXml(
   footnotesXmlText: string,
-  relsMap?: Map<string, DocxRelationship>
+  relsMap?: Map<string, DocxRelationship>,
+  stylesMap?: Map<string, DocxStyle>
 ): FootnoteItem[] {
   const footnotes: FootnoteItem[] = [];
   if (!footnotesXmlText) return footnotes;
@@ -37,7 +39,7 @@ export function parseDocxFootnotesXml(
 
     for (let pIdx = 0; pIdx < pNodes.length; pIdx++) {
       const pNode = pNodes[pIdx];
-      const pContent = parseFootnoteParagraph(pNode, relsMap);
+      const pContent = parseFootnoteParagraph(pNode, relsMap, stylesMap);
       if (pContent.trim()) {
         pTexts.push(pContent.trim());
       }
@@ -60,7 +62,13 @@ export function parseDocxFootnotesXml(
   return footnotes.sort((a, b) => a.id - b.id);
 }
 
-function parseFootnoteParagraph(pNode: Element, relsMap?: Map<string, DocxRelationship>): string {
+function parseFootnoteParagraph(
+  pNode: Element,
+  relsMap?: Map<string, DocxRelationship>,
+  stylesMap?: Map<string, DocxStyle>
+): string {
+  const pPr = pNode.getElementsByTagName('w:pPr')[0];
+  const paragraphStyleId = pPr?.getElementsByTagName('w:pStyle')[0]?.getAttribute('w:val') || '';
   let result = '';
 
   for (let child = pNode.firstElementChild; child !== null; child = child.nextElementSibling) {
@@ -71,21 +79,26 @@ function parseFootnoteParagraph(pNode: Element, relsMap?: Map<string, DocxRelati
       if (child.getElementsByTagName('w:footnoteRef').length > 0) {
         continue;
       }
-      result += parseRun(child);
+      result += parseFootnoteRun(child, stylesMap, paragraphStyleId);
     } else if (nodeName === 'w:hyperlink') {
-      result += parseHyperlink(child, relsMap);
+      result += parseHyperlink(child, relsMap, stylesMap, paragraphStyleId);
     }
   }
 
   return result;
 }
 
-function parseRun(rNode: Element): string {
+function parseFootnoteRun(
+  rNode: Element,
+  stylesMap?: Map<string, DocxStyle>,
+  paragraphStyleId?: string
+): string {
   const rPr = rNode.getElementsByTagName('w:rPr')[0];
-  const isBold = hasPrElement(rPr, 'w:b');
-  const isItalic = hasPrElement(rPr, 'w:i');
-  const isUnderline = hasPrElement(rPr, 'w:u');
-  const isStrike = hasPrElement(rPr, 'w:strike');
+  const { isBold, isItalic, isUnderline, isStrike } = resolveEffectiveRunFormatting(
+    rPr,
+    stylesMap,
+    paragraphStyleId
+  );
 
   const vertAlignEl = rPr?.getElementsByTagName('w:vertAlign')[0];
   const vertAlignVal = vertAlignEl?.getAttribute('w:val') || '';
@@ -119,7 +132,12 @@ function parseRun(rNode: Element): string {
   return formatted;
 }
 
-function parseHyperlink(linkNode: Element, relsMap?: Map<string, DocxRelationship>): string {
+function parseHyperlink(
+  linkNode: Element,
+  relsMap?: Map<string, DocxRelationship>,
+  stylesMap?: Map<string, DocxStyle>,
+  paragraphStyleId?: string
+): string {
   const rId = linkNode.getAttribute('r:id') || '';
   let href = '';
   if (rId && relsMap && relsMap.has(rId)) {
@@ -129,7 +147,7 @@ function parseHyperlink(linkNode: Element, relsMap?: Map<string, DocxRelationshi
   let text = '';
   const rNodes = linkNode.getElementsByTagName('w:r');
   for (let i = 0; i < rNodes.length; i++) {
-    text += parseRun(rNodes[i]);
+    text += parseFootnoteRun(rNodes[i], stylesMap, paragraphStyleId);
   }
 
   if (!text) return '';
@@ -137,12 +155,4 @@ function parseHyperlink(linkNode: Element, relsMap?: Map<string, DocxRelationshi
     return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${text}</a>`;
   }
   return text;
-}
-
-function hasPrElement(rPr: Element | undefined, tagName: string): boolean {
-  if (!rPr) return false;
-  const els = rPr.getElementsByTagName(tagName);
-  if (els.length === 0) return false;
-  const val = els[0].getAttribute('w:val');
-  return val === null || val === '1' || val === 'true' || val === 'single';
 }

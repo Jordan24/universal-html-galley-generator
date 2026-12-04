@@ -63,7 +63,7 @@ export function parseDocxDocumentXml(
         stylesMap,
         relsMap,
         mediaMap,
-        (rNode, rels, media) => parseRun(rNode, rels, media, footnotesMap)
+        (rNode, rels, media) => parseRun(rNode, rels, media, footnotesMap, stylesMap)
       );
       if (tableHtml.trim() || tableMedia.length > 0) {
         rawParagraphs.push({
@@ -103,10 +103,10 @@ function parseParagraph(
   for (let child = pNode.firstElementChild; child !== null; child = child.nextElementSibling) {
     const name = child.nodeName.toLowerCase();
     if (name === 'w:r') {
-      const { runHtml } = parseRun(child, relsMap, mediaMap, footnotesMap);
+      const { runHtml } = parseRun(child, relsMap, mediaMap, footnotesMap, stylesMap, styleId);
       html += runHtml;
     } else if (name === 'w:hyperlink') {
-      html += parseHyperlink(child, relsMap, mediaMap, footnotesMap);
+      html += parseHyperlink(child, relsMap, mediaMap, footnotesMap, stylesMap, styleId);
     }
   }
 

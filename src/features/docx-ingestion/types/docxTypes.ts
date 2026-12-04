@@ -1,3 +1,10 @@
+export interface DocxRunFormatting {
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+}
+
 export interface DocxStyle {
   styleId: string;
   name: string;
@@ -10,6 +17,7 @@ export interface DocxStyle {
   isAbstract?: boolean;
   isQuote?: boolean;
   isCaption?: boolean;
+  runFormatting?: DocxRunFormatting;
 }
 
 export interface DocxRelationship {

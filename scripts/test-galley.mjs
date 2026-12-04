@@ -868,7 +868,63 @@ async function runTests() {
 
     console.log('  -> Passed: DOCX long captions and inline document-order figure placement verified.');
 
-    console.log('\nAll 14 test suites passed successfully!');
+    // Test 15: DOCX OOXML style-inherited italicization in Caption and Emphasis runs
+    console.log('✓ Test 15: Verifying DOCX style-inherited italicization in Caption and Emphasis styles...');
+    const { resolveEffectiveRunFormatting } = await server.ssrLoadModule('./src/features/docx-ingestion/services/docxRunParser.ts');
+
+    const makeMockRPr = (entries) => ({
+      getElementsByTagName(tag) {
+        return entries
+          .filter((e) => e.tag === tag)
+          .map((e) => ({
+            getAttribute(attr) {
+              return Object.prototype.hasOwnProperty.call(e.attrs || {}, attr) ? e.attrs[attr] : null;
+            },
+          }));
+      },
+    });
+
+    const mockStylesMap = new Map([
+      ['Caption', { styleId: 'Caption', name: 'caption', type: 'paragraph', isCaption: true, runFormatting: { italic: true } }],
+      ['Emphasis', { styleId: 'Emphasis', name: 'Emphasis', type: 'character', runFormatting: { italic: true } }],
+      ['Normal', { styleId: 'Normal', name: 'Normal', type: 'paragraph' }],
+    ]);
+
+    // Run inside Caption with NO <w:i> inherits italic=true from Caption paragraph style
+    const captionInherited = resolveEffectiveRunFormatting(makeMockRPr([]), mockStylesMap, 'Caption');
+    assert.equal(captionInherited.isItalic, true, 'Run inside italic Caption style without w:i override must inherit italic');
+
+    // Run inside Caption with explicit <w:i w:val="0"/> overrides italic to false
+    const captionReset = resolveEffectiveRunFormatting(
+      makeMockRPr([{ tag: 'w:b' }, { tag: 'w:i', attrs: { 'w:val': '0' } }]),
+      mockStylesMap,
+      'Caption'
+    );
+    assert.equal(captionReset.isBold, true, 'Direct w:b must enable bold');
+    assert.equal(captionReset.isItalic, false, 'Explicit w:i val="0" inside Caption must disable inherited italic');
+
+    // Run inside Normal with character style rStyle="Emphasis" inherits italic=true
+    const emphasisRun = resolveEffectiveRunFormatting(
+      makeMockRPr([{ tag: 'w:rStyle', attrs: { 'w:val': 'Emphasis' } }]),
+      mockStylesMap,
+      'Normal'
+    );
+    assert.equal(emphasisRun.isItalic, true, 'Run with character style Emphasis must inherit italic');
+
+    // Run with rStyle="Emphasis" AND explicit <w:i w:val="0"/> overrides italic to false
+    const emphasisReset = resolveEffectiveRunFormatting(
+      makeMockRPr([
+        { tag: 'w:rStyle', attrs: { 'w:val': 'Emphasis' } },
+        { tag: 'w:i', attrs: { 'w:val': '0' } },
+      ]),
+      mockStylesMap,
+      'Normal'
+    );
+    assert.equal(emphasisReset.isItalic, false, 'Explicit w:i val="0" must override character style Emphasis');
+
+    console.log('  -> Passed: DOCX style-inherited italicization and w:i val="0" overrides verified.');
+
+    console.log('\nAll 15 test suites passed successfully!');
   } finally {
     await server.close();
   }

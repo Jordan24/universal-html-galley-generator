@@ -31,7 +31,7 @@ export async function parseDocxGalleyFile(file: File): Promise<ParsedPaper> {
   const mediaMap = await extractDocxMedia(zip, relsMap);
 
   // Parse footnotes
-  const footnotes = parseDocxFootnotesXml(footnotesXmlText || '', relsMap);
+  const footnotes = parseDocxFootnotesXml(footnotesXmlText || '', relsMap, stylesMap);
 
   // Parse metadata
   const metadata = parseDocxMetadata(coreXmlText, appXmlText);
