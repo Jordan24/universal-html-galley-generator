@@ -90,8 +90,17 @@ export function assembleGalleyHtml(
       ${articleHeaderMarkup}
   `;
 
-  // Track placed figures
+  // Track placed figures and index figures with explicit inline positions (e.g. DOCX manuscripts)
   const placedFigureIds = new Set<string>();
+  const figureById = new Map<string, ParsedFigure>(paper.figures.map((fig) => [fig.id, fig]));
+  const anchoredFigureIds = new Set<string>();
+  paper.sections.forEach((sec) => {
+    sec.paragraphs.forEach((p) => {
+      if (typeof p !== 'string' && p.figureId && figureById.has(p.figureId)) {
+        anchoredFigureIds.add(p.figureId);
+      }
+    });
+  });
 
   const renderFigureHtml = (fig: ParsedFigure) => {
     const urls: string[] = fig.dataUrls && fig.dataUrls.length > 0 ? fig.dataUrls : [fig.dataUrl];
@@ -135,6 +144,15 @@ export function assembleGalleyHtml(
       articleBodyHtml += `<h2 class="galley-heading" style="font-size: 1.4rem; font-weight: 700; margin-top: 2rem; margin-bottom: 0.85rem; ${headingTransformCss}">${formattedHeading}</h2>`;
     }
     sec.paragraphs.forEach((p) => {
+      if (typeof p !== 'string' && p.figureId) {
+        const anchoredFig = figureById.get(p.figureId);
+        if (anchoredFig && !placedFigureIds.has(anchoredFig.id)) {
+          articleBodyHtml += renderFigureHtml(anchoredFig);
+          placedFigureIds.add(anchoredFig.id);
+        }
+        return;
+      }
+
       const pText = typeof p === 'string' ? p : p.text;
       const isBlockQuote = typeof p === 'string' ? false : Boolean(p.isBlockQuote);
       const innerHtml = pText;
@@ -149,9 +167,9 @@ export function assembleGalleyHtml(
         articleBodyHtml += `<p class="galley-paragraph" style="font-size: 1.05rem; line-height: ${lineSpacing}; margin-bottom: 1.25rem; ${textAlignStyle}">${innerHtml}</p>`;
       }
 
-      // Check if any unplaced figure is referenced in this paragraph
+      // Check if any unanchored, unplaced figure (e.g. from PDF) is referenced in this paragraph
       paper.figures.forEach((fig) => {
-        if (!placedFigureIds.has(fig.id)) {
+        if (!placedFigureIds.has(fig.id) && !anchoredFigureIds.has(fig.id)) {
           const figNum = fig.id.replace('fig-', '');
           const figRegex = new RegExp(`\\bfig(ure)?\\.?\\s*${figNum}\\b`, 'i');
           if (figRegex.test(pText)) {

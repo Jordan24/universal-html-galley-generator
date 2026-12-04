@@ -19,6 +19,7 @@ export interface ParsedFigure {
 export interface ParagraphItem {
   text: string;
   isBlockQuote?: boolean;
+  figureId?: string;
 }
 
 export interface PaperSection {

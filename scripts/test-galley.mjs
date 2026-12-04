@@ -764,7 +764,111 @@ async function runTests() {
 
     console.log('  -> Passed: Keywords Header 2, Large, Bold heading and parsing verified.');
 
-    console.log('\nAll 13 test suites passed successfully!');
+    // Test 14: DOCX long figure captions (>500 chars) & exact document-order figure placement
+    console.log('✓ Test 14: Verifying DOCX long captions (>500 chars) and inline document-order figure placement...');
+    const { extractDocxFigures } = await server.ssrLoadModule('./src/features/docx-ingestion/services/docxFigureExtractor.ts');
+
+    const longCaption1 =
+      'Figure 1. Ippen hijiri-e (Illustrated Biography of the Holy Man Ippen) by En’i, scroll 4, part 5; 1299. ' +
+      'Ippen’s first dancing chant at a samurai’s residence; 1279. There is not yet any dedicated space or strong ' +
+      'distinction between performers and audience. Descending a veranda on the left, Ippen strikes a bowl with a stick. ' +
+      'Behind the dancers is a grave mound, suggesting prayers for repose of the deceased. ' +
+      '(Source: National Diet Library Digital Collections, frame 32, from a 1913–1915 color copy of an 1840 copy of the 1299 original. Public domain. Image cropped by author.)';
+    assert.ok(longCaption1.length > 500, 'Test fixture caption 1 must exceed 500 characters');
+
+    const longCaption2 =
+      'Figure 2. Odori nembutsu (dancing Buddhist chant) of Pure Land Buddhist “Time Sect” (Ji-shū); Illustrated Biography of the Holy Man Ippen, scroll 7, part 1. ' +
+      'The first part of Ippen’s 1284 visit to Kyoto. Passing through Sekidera in Ōmi, warrior monks of nearby Miidera came to defend Ippen’s service, scheduled for 7 days, though it lasted 3 weeks. ' +
+      'A roofed performance space called a “dance hut” reminiscent of a Noh stage (see Figure 6), here appears in the middle of a pond connected to land by a bridgeway. ' +
+      '(Source: Tokyo National Museum, via Wikimedia Commons. Public Domain Mark 1.0. Image cropped by author.)';
+    assert.ok(longCaption2.length > 500, 'Test fixture caption 2 must exceed 500 characters');
+
+    const fakeMedia = (name) => [{
+      rId: `rId-${name}`,
+      fileName: `${name}.png`,
+      dataUrl: `data:image/png;base64,FAKE_${name.toUpperCase()}`,
+      contentType: 'image/png',
+    }];
+
+    const docxRawParagraphs = [
+      { html: '<b>Table 1.</b> Spectrum', plainText: 'Table 1. Spectrum', styleId: 'Caption', isCaption: true },
+      { html: '<table><tr><td>Cell</td></tr></table>', plainText: 'Cell', isTable: true },
+      { html: 'Early text mentioning (see Figure 5) before Figure 1.', plainText: 'Early text mentioning (see Figure 5) before Figure 1.' },
+      { html: 'Text mentioning Figure 1 and later Figure 2 and Figure 6.', plainText: 'Text mentioning Figure 1 and later Figure 2 and Figure 6.' },
+      { html: '', plainText: '', drawingMedia: fakeMedia('img1') },
+      { html: `<b>Figure 1.</b> ${longCaption1.slice(10)}`, plainText: longCaption1, styleId: 'Caption', isCaption: true },
+      { html: '', plainText: '', drawingMedia: fakeMedia('img2') },
+      { html: `<b>Figure 2.</b> ${longCaption2.slice(10)}`, plainText: longCaption2, styleId: 'Caption', isCaption: true },
+      { html: '', plainText: '', drawingMedia: fakeMedia('img5') },
+      { html: '<b>Figure 5.</b> Short caption for Figure 5.', plainText: 'Figure 5. Short caption for Figure 5.', styleId: 'Caption', isCaption: true },
+      { html: '', plainText: '', drawingMedia: fakeMedia('img6') },
+      { html: '<b>Figure 6.</b> Unstyled long caption. ' + 'x'.repeat(550), plainText: 'Figure 6. Unstyled long caption. ' + 'x'.repeat(550) },
+    ];
+
+    const extracted = extractDocxFigures(docxRawParagraphs);
+    assert.equal(extracted.figures.length, 4, 'Should extract all 4 figures');
+    assert.deepEqual(
+      extracted.figures.map((f) => f.id),
+      ['fig-1', 'fig-2', 'fig-5', 'fig-6'],
+      'Extracted figure IDs should preserve exact document order'
+    );
+    assert.ok(extracted.figures[0].caption.includes('Ippen hijiri-e'), 'Figure 1 long Caption-styled caption (>500 chars) must be attached');
+    assert.ok(extracted.figures[1].caption.includes('Odori nembutsu'), 'Figure 2 long Caption-styled caption (>500 chars) must be attached');
+    assert.ok(extracted.figures[3].caption.includes('Unstyled long caption'), 'Figure 6 long unstyled numbered caption (>500 chars) must be attached');
+    assert.equal(extracted.captionParagraphIndices.has(0), false, 'Table 1 Caption must not be consumed as a figure caption');
+    assert.equal(extracted.captionParagraphIndices.has(5), true, 'Figure 1 caption paragraph must be consumed');
+    assert.equal(extracted.captionParagraphIndices.has(7), true, 'Figure 2 caption paragraph must be consumed');
+    assert.equal(extracted.captionParagraphIndices.has(9), true, 'Figure 5 caption paragraph must be consumed');
+    assert.equal(extracted.captionParagraphIndices.has(11), true, 'Figure 6 caption paragraph must be consumed');
+    assert.equal(extracted.figureAnchors.get(4)?.[0]?.id, 'fig-1', 'Figure 1 must anchor at paragraph index 4');
+    assert.equal(extracted.figureAnchors.get(6)?.[0]?.id, 'fig-2', 'Figure 2 must anchor at paragraph index 6');
+    assert.equal(extracted.figureAnchors.get(8)?.[0]?.id, 'fig-5', 'Figure 5 must anchor at paragraph index 8');
+    assert.equal(extracted.figureAnchors.get(10)?.[0]?.id, 'fig-6', 'Figure 6 must anchor at paragraph index 10');
+
+    // Verify galleyAssembler places anchored DOCX figures strictly at their inline positions, not at early text mentions
+    const anchoredPaper = {
+      ...mockPaper,
+      fileName: 'noh-with-the-flow.docx',
+      sections: [
+        {
+          heading: 'Trance and Flow',
+          paragraphs: [
+            { text: 'Paragraph A mentions (see Figure 5) first.' },
+            { text: 'Paragraph B mentions (see Figure 1) and (see Figure 6).' },
+            { text: '', figureId: 'fig-1' },
+            { text: '', figureId: 'fig-2' },
+            { text: '', figureId: 'fig-5' },
+            { text: '', figureId: 'fig-6' },
+          ],
+        },
+        {
+          heading: 'Okina',
+          paragraphs: [
+            { text: 'Next section prose referencing Figures 8 and 9.' },
+          ],
+        },
+      ],
+      figures: extracted.figures,
+    };
+
+    const anchoredHtml = assembleGalleyHtml(anchoredPaper, null);
+    const paraAIdx = anchoredHtml.indexOf('Paragraph A mentions');
+    const paraBIdx = anchoredHtml.indexOf('Paragraph B mentions');
+    const fig1Idx = anchoredHtml.indexOf('id="fig-1"');
+    const fig2Idx = anchoredHtml.indexOf('id="fig-2"');
+    const fig5Idx = anchoredHtml.indexOf('id="fig-5"');
+    const fig6Idx = anchoredHtml.indexOf('id="fig-6"');
+    const okinaIdx = anchoredHtml.indexOf('>Okina</h2>');
+
+    assert.ok(paraAIdx < paraBIdx, 'Paragraph A must precede Paragraph B');
+    assert.ok(paraBIdx < fig1Idx, 'Figure 1 must appear after Paragraph B (not pulled earlier)');
+    assert.ok(fig1Idx < fig2Idx && fig2Idx < fig5Idx && fig5Idx < fig6Idx, 'Figures must appear in strict document order (1 -> 2 -> 5 -> 6), not jumbled by early text mentions');
+    assert.ok(fig6Idx < okinaIdx, 'Figures must remain in their original section before Okina');
+    assert.ok(!anchoredHtml.includes('galley-figures-gallery'), 'No anchored DOCX figures should be dumped into the bottom gallery');
+
+    console.log('  -> Passed: DOCX long captions and inline document-order figure placement verified.');
+
+    console.log('\nAll 14 test suites passed successfully!');
   } finally {
     await server.close();
   }

@@ -21,6 +21,7 @@ export interface RawDocxParagraph {
 
 export interface ExtractedDocxFiguresResult {
   figures: ParsedFigure[];
+  figureAnchors: Map<number, ParsedFigure[]>;
   captionParagraphIndices: Set<number>;
   mediaOnlyParagraphIndices: Set<number>;
 }
@@ -31,6 +32,8 @@ export interface ExtractedDocxFiguresResult {
  */
 export function extractDocxFigures(rawParagraphs: RawDocxParagraph[]): ExtractedDocxFiguresResult {
   const figures: ParsedFigure[] = [];
+  const figureAnchors = new Map<number, ParsedFigure[]>();
+  const usedFigureIds = new Set<string>();
   const captionParagraphIndices = new Set<number>();
   const mediaOnlyParagraphIndices = new Set<number>();
   const consumedParagraphIndices = new Set<number>();
@@ -81,8 +84,11 @@ export function extractDocxFigures(rawParagraphs: RawDocxParagraph[]): Extracted
         }
       }
 
-      const figNum = explicitFigNum !== undefined ? explicitFigNum : figureCounter;
-      figures.push(createParsedFigure(figNum, clusterMedia, matchedCaptionHtml, matchedAltText));
+      const figNum = resolveUniqueFigureNumber(explicitFigNum, figureCounter, usedFigureIds);
+      const fig = createParsedFigure(figNum, clusterMedia, matchedCaptionHtml, matchedAltText);
+      usedFigureIds.add(fig.id);
+      figures.push(fig);
+      addFigureAnchor(figureAnchors, i, fig);
       figureCounter = Math.max(figureCounter + 1, figNum + 1);
       continue;
     }
@@ -108,15 +114,38 @@ export function extractDocxFigures(rawParagraphs: RawDocxParagraph[]): Extracted
         });
 
         const { clusterMedia } = collectMediaCluster(rawParagraphs, nextMediaIdx, consumedParagraphIndices, mediaOnlyParagraphIndices);
-        const figNum = capInfo.figNumber !== undefined ? capInfo.figNumber : figureCounter;
-        figures.push(createParsedFigure(figNum, clusterMedia, res.fullCaptionHtml, res.fullAltText));
+        const figNum = resolveUniqueFigureNumber(capInfo.figNumber, figureCounter, usedFigureIds);
+        const fig = createParsedFigure(figNum, clusterMedia, res.fullCaptionHtml, res.fullAltText);
+        usedFigureIds.add(fig.id);
+        figures.push(fig);
+        addFigureAnchor(figureAnchors, i, fig);
         figureCounter = Math.max(figureCounter + 1, figNum + 1);
       }
     }
   }
 
-  figures.sort((a, b) => (parseInt(a.id.replace('fig-', ''), 10) || 0) - (parseInt(b.id.replace('fig-', ''), 10) || 0));
-  return { figures, captionParagraphIndices, mediaOnlyParagraphIndices };
+  return { figures, figureAnchors, captionParagraphIndices, mediaOnlyParagraphIndices };
+}
+
+function addFigureAnchor(anchors: Map<number, ParsedFigure[]>, paragraphIndex: number, fig: ParsedFigure): void {
+  const existing = anchors.get(paragraphIndex);
+  if (existing) {
+    existing.push(fig);
+  } else {
+    anchors.set(paragraphIndex, [fig]);
+  }
+}
+
+function resolveUniqueFigureNumber(
+  explicitFigNum: number | undefined,
+  fallbackCounter: number,
+  usedFigureIds: Set<string>
+): number {
+  let candidate = explicitFigNum !== undefined ? explicitFigNum : fallbackCounter;
+  while (usedFigureIds.has(`fig-${candidate}`)) {
+    candidate++;
+  }
+  return candidate;
 }
 
 function collectMediaCluster(
@@ -164,19 +193,35 @@ function createParsedFigure(
 }
 
 function checkIsFigureCaption(p: RawDocxParagraph): { isCaption: boolean; figNumber?: number } {
-  if (p.isHeading || p.isTitle || p.isSubtitle || p.isAbstract) return { isCaption: false };
+  if (p.isHeading || p.isTitle || p.isSubtitle || p.isAbstract || p.isTable) return { isCaption: false };
   const plain = p.plainText.trim();
-  if (!plain || plain.length > 500) return { isCaption: false };
+  if (!plain) return { isCaption: false };
 
+  // Never treat explicit table captions as figure captions
+  if (/^table\.?\s*\d+/i.test(plain)) return { isCaption: false };
+
+  // Trust explicit Word Caption styles regardless of caption length
   if (p.isCaption || (p.styleId && /caption/i.test(p.styleId))) {
     const match = plain.match(/^(?:fig(?:ure)?|photo|image|plate|chart|diagram)\.?\s*(\d+)/i);
     return { isCaption: true, figNumber: match ? parseInt(match[1], 10) : undefined };
   }
 
-  const match = plain.match(/^(?:fig(?:ure)?|photo|image|plate|chart|diagram)\.?\s*(\d*)(?:[\:\.\-\s—–]+(.*))?$/i);
-  if (match) {
-    return { isCaption: true, figNumber: match[1] ? parseInt(match[1], 10) : undefined };
+  // Unstyled numbered captions (e.g., "Figure 1. ..." or "Fig. 2: ...") — allow lengthy academic captions
+  if (plain.length <= 2000) {
+    const numberedMatch = plain.match(/^(?:fig(?:ure)?|photo|image|plate|chart|diagram)\.?\s*(\d+)(?:[\:\.\-\s—–]+|$)/i);
+    if (numberedMatch) {
+      return { isCaption: true, figNumber: parseInt(numberedMatch[1], 10) };
+    }
   }
+
+  // Unstyled unnumbered caption prefixes (e.g., "Figure: ..." or "Photo — ...")
+  if (plain.length <= 600) {
+    const unnumberedMatch = plain.match(/^(?:fig(?:ure)?|photo|image|plate|chart|diagram)\s*[\:\.\-—–]+/i);
+    if (unnumberedMatch) {
+      return { isCaption: true, figNumber: undefined };
+    }
+  }
+
   return { isCaption: false };
 }
 
@@ -207,7 +252,8 @@ function collectCaptionAndContinuations(
 
 function isContinuationParagraph(p: RawDocxParagraph, currentAltText: string): boolean {
   if (p.drawingMedia && p.drawingMedia.length > 0) return false;
-  if (p.isHeading || isSectionHeading(p.plainText)) return false;
+  if (p.isHeading || p.isTable || isSectionHeading(p.plainText)) return false;
+  if (checkIsFigureCaption(p).isCaption) return false;
 
   const plain = p.plainText.trim();
   if (!plain || plain.length > 350) return false;

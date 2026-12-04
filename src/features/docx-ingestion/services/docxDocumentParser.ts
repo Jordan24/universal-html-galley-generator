@@ -77,9 +77,9 @@ export function parseDocxDocumentXml(
     }
   }
 
-  const { figures, captionParagraphIndices, mediaOnlyParagraphIndices } = extractDocxFigures(rawParagraphs);
+  const { figures, figureAnchors, captionParagraphIndices, mediaOnlyParagraphIndices } = extractDocxFigures(rawParagraphs);
 
-  return assembleDocxStructure(rawParagraphs, figures, captionParagraphIndices, mediaOnlyParagraphIndices);
+  return assembleDocxStructure(rawParagraphs, figures, figureAnchors, captionParagraphIndices, mediaOnlyParagraphIndices);
 }
 
 function parseParagraph(
@@ -131,6 +131,7 @@ function parseParagraph(
 function assembleDocxStructure(
   rawParagraphs: RawDocxParagraph[],
   figures: ParsedFigure[],
+  figureAnchors: Map<number, ParsedFigure[]>,
   captionParagraphIndices: Set<number>,
   mediaOnlyParagraphIndices: Set<number>
 ): ParsedDocxBody {
@@ -142,9 +143,24 @@ function assembleDocxStructure(
   let currentSection: PaperSection | null = null;
   let mode: 'HEADER' | 'ABSTRACT' | 'KEYWORDS' | 'BODY' = 'HEADER';
 
+  const appendAnchoredFigures = (paragraphIndex: number) => {
+    const anchored = figureAnchors.get(paragraphIndex);
+    if (!anchored || anchored.length === 0) return;
+    if (!currentSection) {
+      currentSection = { heading: undefined, paragraphs: [] };
+    }
+    anchored.forEach((fig) => {
+      currentSection!.paragraphs.push({
+        text: '',
+        figureId: fig.id,
+      });
+    });
+  };
+
   for (let i = 0; i < rawParagraphs.length; i++) {
-    // Skip consumed caption paragraphs and media-only paragraphs
+    // Emit anchored figures and skip consumed caption/media-only paragraphs
     if (captionParagraphIndices.has(i) || mediaOnlyParagraphIndices.has(i)) {
+      appendAnchoredFigures(i);
       continue;
     }
 
@@ -154,16 +170,19 @@ function assembleDocxStructure(
 
     // Skip empty paragraphs
     if (!p.html.trim() && !plain) {
+      appendAnchoredFigures(i);
       continue;
     }
 
     if (mode === 'HEADER') {
       if (p.isTitle || (!title && p.isHeading && i === 0)) {
         title = plain;
+        appendAnchoredFigures(i);
         continue;
       }
       if (p.isSubtitle || (title && !abstract && plain.length < 150 && !plainLower.startsWith('abstract'))) {
         authors.push(plain);
+        appendAnchoredFigures(i);
         continue;
       }
     }
@@ -172,6 +191,7 @@ function assembleDocxStructure(
       mode = 'ABSTRACT';
       const content = stripLeadingLabel(p.html, ABSTRACT_LABEL_PATTERN);
       if (content) abstract += (abstract ? ' ' : '') + content;
+      appendAnchoredFigures(i);
       continue;
     }
 
@@ -184,12 +204,14 @@ function assembleDocxStructure(
         } else {
           mode = 'KEYWORDS';
         }
+        appendAnchoredFigures(i);
         continue;
       }
       if (p.isHeading || isSectionHeading(plain)) {
         mode = 'BODY';
       } else {
         abstract += (abstract ? '<br><br>' : '') + p.html;
+        appendAnchoredFigures(i);
         continue;
       }
     }
@@ -200,6 +222,7 @@ function assembleDocxStructure(
       } else {
         keywords = p.html;
         mode = 'BODY';
+        appendAnchoredFigures(i);
         continue;
       }
     }
@@ -208,6 +231,7 @@ function assembleDocxStructure(
       mode = 'BODY';
       if (currentSection) sections.push(currentSection);
       currentSection = { heading: plain, paragraphs: [] };
+      appendAnchoredFigures(i);
       continue;
     }
 
@@ -219,6 +243,7 @@ function assembleDocxStructure(
       text: linkifyHtml(p.html),
       isBlockQuote: p.isQuote,
     });
+    appendAnchoredFigures(i);
   }
 
   if (currentSection) sections.push(currentSection);
